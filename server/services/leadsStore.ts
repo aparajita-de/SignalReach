@@ -22,6 +22,13 @@ export interface StoredLeadRecord {
   drafts?: PersistedEmailDraft[];
   draftTokenUsage?: Stage2TokenUsage;
   draftDurationMs?: number;
+  qaSummary?: {
+    passedCount: number;
+    repairedCount: number;
+    qaCostUsd: number;
+    qaDurationMs: number;
+  };
+  latencyMs?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -118,6 +125,13 @@ export class LeadsStoreService {
       draftDurationMs: number;
       senderValueProp: string;
       senderCta: string;
+      qaSummary?: {
+        passedCount: number;
+        repairedCount: number;
+        qaCostUsd: number;
+        qaDurationMs: number;
+      };
+      latencyMs?: number;
     }
   ): StoredLeadRecord | null {
     const existing = this.memoryStore.get(leadId);
@@ -132,6 +146,8 @@ export class LeadsStoreService {
       drafts: payload.drafts,
       draftTokenUsage: payload.draftTokenUsage,
       draftDurationMs: payload.draftDurationMs,
+      ...(payload.qaSummary ? { qaSummary: payload.qaSummary } : {}),
+      ...(typeof payload.latencyMs === 'number' ? { latencyMs: payload.latencyMs } : {}),
       updatedAt: new Date().toISOString(),
     };
 
@@ -144,6 +160,57 @@ export class LeadsStoreService {
     return Array.from(this.memoryStore.values()).sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
+  }
+
+  public getQaMetrics(): {
+    totalDrafts: number;
+    firstPassRatePct: number;
+    finalPassRatePct: number;
+    repairedCount: number;
+    avgQualityScore: number;
+  } {
+    let totalDrafts = 0;
+    let firstPassCount = 0;
+    let finalPassCount = 0;
+    let repairedCount = 0;
+    let totalScore = 0;
+
+    for (const lead of this.memoryStore.values()) {
+      if (!Array.isArray(lead.drafts)) continue;
+      for (const draft of lead.drafts) {
+        if (typeof draft.qualityScore !== 'number' || typeof draft.qualityPassed !== 'boolean') {
+          continue;
+        }
+        totalDrafts += 1;
+        totalScore += draft.qualityScore;
+        if (draft.wasRepaired === true) {
+          repairedCount += 1;
+        } else if (draft.qualityPassed) {
+          firstPassCount += 1;
+        }
+        if (draft.qualityPassed) {
+          finalPassCount += 1;
+        }
+      }
+    }
+
+    if (totalDrafts === 0) {
+      return {
+        totalDrafts: 0,
+        firstPassRatePct: 0,
+        finalPassRatePct: 0,
+        repairedCount: 0,
+        avgQualityScore: 0,
+      };
+    }
+
+    return {
+      totalDrafts,
+      firstPassRatePct: Math.round((firstPassCount / totalDrafts) * 100),
+      finalPassRatePct: Math.round((finalPassCount / totalDrafts) * 100),
+      repairedCount,
+      avgQualityScore: Math.round(totalScore / totalDrafts),
+    };
   }
 }
 

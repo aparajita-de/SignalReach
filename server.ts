@@ -20,7 +20,9 @@ import {
   type EmailTone,
 } from './server/services/emailDrafter.ts';
 import { GeminiConfigError } from './server/services/geminiClient.ts';
+import { jobOrchestrator, type JobStreamEvent } from './server/services/jobOrchestrator.ts';
 import { leadsStoreService } from './server/services/leadsStore.ts';
+import { verifyAndRepairDraft } from './server/services/qualityGate.ts';
 import { crawlCompanyDomain } from './server/services/scraper.ts';
 import { usageLedgerService } from './server/services/usageLedger.ts';
 
@@ -373,7 +375,8 @@ async function createApp() {
     }
 
     try {
-      const result = await draftEmailVariants({
+      const pipelineStartedAt = Date.now();
+      const draftResult = await draftEmailVariants({
         leadId: lead.leadId,
         fullName: lead.fullName,
         role: lead.role,
@@ -386,19 +389,49 @@ async function createApp() {
         focusSignal: focusSignal || undefined,
       });
 
+      // Stage 3 Quality Gate & Self-Healing Repair Loop (parallel across all 3 variants)
+      const qaStartedAt = Date.now();
+      const verifiedResults = await Promise.all(
+        draftResult.drafts.map((draft) =>
+          verifyAndRepairDraft({
+            leadId: lead.leadId,
+            draft,
+            dossier: lead.dossier,
+            senderValueProp,
+            senderCta,
+            validSourceUrls: lead.sourceUrls,
+          })
+        )
+      );
+      const qaDurationMs = Date.now() - qaStartedAt;
+      const totalDurationMs = Date.now() - pipelineStartedAt;
+
+      const finalDrafts = verifiedResults.map((r) => r.draft);
+      const passedCount = verifiedResults.filter((r) => r.passed).length;
+      const repairedCount = verifiedResults.filter((r) => r.wasRepaired).length;
+      const qaCostUsd = Number(
+        verifiedResults.reduce((acc, r) => acc + r.totalQaCostUsd, 0).toFixed(6)
+      );
+
       leadsStoreService.updateLeadDrafts(lead.leadId, {
-        drafts: result.drafts,
-        draftTokenUsage: result.tokenUsage,
-        draftDurationMs: result.durationMs,
+        drafts: finalDrafts,
+        draftTokenUsage: draftResult.tokenUsage,
+        draftDurationMs: totalDurationMs,
         senderValueProp,
         senderCta,
       });
 
       res.status(200).json({
         leadId: lead.leadId,
-        drafts: result.drafts,
-        tokenUsage: result.tokenUsage,
-        durationMs: result.durationMs,
+        drafts: finalDrafts,
+        tokenUsage: draftResult.tokenUsage,
+        qaSummary: {
+          passedCount,
+          repairedCount,
+          qaCostUsd,
+          qaDurationMs,
+        },
+        durationMs: totalDurationMs,
       });
     } catch (error) {
       if (error instanceof GeminiConfigError) {
@@ -436,11 +469,260 @@ async function createApp() {
 
       res.status(500).json({
         valid: false,
-        error: `Stage 2 email drafting failed: ${rawMsg}`,
+        error: `Stage 2/3 email drafting & QA failed: ${rawMsg}`,
         code: 'EMAIL_DRAFTING_FAILED',
         correlationId: req.correlationId,
       });
     }
+  });
+
+  // Unified Async Research Pipeline Enqueue (202 Accepted)
+  apiRouter.post('/leads/research', async (req: Request, res: Response) => {
+    const fullName =
+      typeof req.body?.fullName === 'string' ? req.body.fullName.trim().slice(0, 120) : '';
+    const role =
+      typeof req.body?.role === 'string' ? req.body.role.trim().slice(0, 120) : '';
+    const companyName =
+      typeof req.body?.companyName === 'string' ? req.body.companyName.trim().slice(0, 120) : '';
+    const rawDomain = req.body?.companyDomain;
+    const senderValueProp =
+      typeof req.body?.senderValueProp === 'string'
+        ? req.body.senderValueProp.trim().slice(0, 2000)
+        : '';
+    const senderCta =
+      typeof req.body?.senderCta === 'string' ? req.body.senderCta.trim().slice(0, 300) : '';
+    const rawTone = typeof req.body?.tone === 'string' ? req.body.tone.trim() : 'Direct';
+    const focusSignal =
+      typeof req.body?.focusSignal === 'string'
+        ? req.body.focusSignal.trim().slice(0, 400)
+        : undefined;
+    const forceRefresh = req.body?.forceRefresh === true;
+
+    if (
+      !fullName ||
+      !role ||
+      !companyName ||
+      typeof rawDomain !== 'string' ||
+      !rawDomain.trim() ||
+      senderValueProp.length < 10 ||
+      !senderCta
+    ) {
+      res.status(400).json({
+        valid: false,
+        error:
+          'fullName, role, companyName, companyDomain, senderValueProp (min 10 chars), and senderCta are required.',
+        code: 'INVALID_RESEARCH_INPUT',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+
+    const tone: EmailTone = ALLOWED_EMAIL_TONES.includes(rawTone as EmailTone)
+      ? (rawTone as EmailTone)
+      : 'Direct';
+
+    try {
+      const validated = await sanitizeAndValidateDomain(rawDomain);
+      const enqueued = jobOrchestrator.enqueueResearchJob(
+        {
+          fullName,
+          role,
+          companyName,
+          companyDomain: validated.domain,
+          senderValueProp,
+          senderCta,
+          tone,
+          focusSignal: focusSignal || undefined,
+          forceRefresh,
+        },
+        req.correlationId ?? 'unknown'
+      );
+
+      res.status(202).json({
+        jobId: enqueued.jobId,
+        leadId: enqueued.leadId,
+        domain: validated.domain,
+        status: enqueued.status,
+        correlationId: req.correlationId,
+      });
+    } catch (error) {
+      if (error instanceof SSRFError) {
+        res.status(error.statusCode).json({
+          valid: false,
+          error: error.message,
+          code: error.code,
+          domain: error.domain,
+          blockedIp: error.blockedIp,
+          correlationId: req.correlationId,
+        });
+        return;
+      }
+
+      res.status(500).json({
+        valid: false,
+        error: 'Unable to validate domain or enqueue research pipeline job.',
+        code: 'ENQUEUE_FAILED',
+        correlationId: req.correlationId,
+      });
+    }
+  });
+
+  // Server-Sent Events (SSE) Live Job Progress Stream
+  apiRouter.get('/jobs/:jobId/stream', (req: Request, res: Response) => {
+    const jobId = typeof req.params.jobId === 'string' ? req.params.jobId.trim() : '';
+    if (!/^job_[a-zA-Z0-9-]{4,60}$/.test(jobId)) {
+      res.status(400).json({
+        valid: false,
+        error: 'Invalid jobId format.',
+        code: 'INVALID_JOB_ID',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+
+    const job = jobOrchestrator.getJob(jobId);
+    if (!job) {
+      res.status(404).json({
+        valid: false,
+        error: `Job "${jobId}" not found.`,
+        code: 'JOB_NOT_FOUND',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    let closed = false;
+    let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+    let unsubscribe: (() => void) | null = null;
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      if (keepAliveTimer) {
+        clearInterval(keepAliveTimer);
+        keepAliveTimer = null;
+      }
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
+      }
+      if (!res.writableEnded) {
+        res.end();
+      }
+    };
+
+    const writeEvent = (evt: JobStreamEvent) => {
+      if (closed || res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(evt)}\n\n`);
+    };
+
+    // Replay all previously recorded progressLog entries so late subscribers never miss steps
+    const replaySnapshot = [...job.progressLog];
+    for (let i = 0; i < replaySnapshot.length; i++) {
+      const entry = replaySnapshot[i];
+      const isLast = i === replaySnapshot.length - 1;
+      const derivedStatus =
+        entry.step === 'ready'
+          ? 'ready'
+          : entry.step === 'failed'
+          ? 'failed'
+          : entry.step === 'queued'
+          ? 'queued'
+          : 'running';
+
+      writeEvent({
+        jobId: job.jobId,
+        leadId: job.leadId,
+        correlationId: job.correlationId,
+        status: isLast ? job.status : derivedStatus,
+        attempt: Math.max(1, job.attempt),
+        maxAttempts: job.maxAttempts,
+        step: entry.step,
+        message: entry.message,
+        timestamp: entry.timestamp,
+        ...(isLast && job.latencyMs !== null ? { latencyMs: job.latencyMs } : {}),
+        ...(entry.step === 'failed' && job.error ? { error: job.error } : {}),
+      });
+    }
+
+    // If job is already finished, close cleanly right after replay
+    if (job.status === 'ready' || job.status === 'failed') {
+      cleanup();
+      return;
+    }
+
+    unsubscribe = jobOrchestrator.subscribeToJob(jobId, (evt) => {
+      writeEvent(evt);
+      if (evt.status === 'ready' || evt.status === 'failed') {
+        cleanup();
+      }
+    });
+
+    keepAliveTimer = setInterval(() => {
+      if (!closed && !res.writableEnded) {
+        res.write(': keep-alive\n\n');
+      }
+    }, 15_000);
+
+    req.on('close', () => {
+      cleanup();
+    });
+  });
+
+  // Persisted Lead Record Endpoint (Dossier + QA-Verified Drafts + Usage Telemetry)
+  apiRouter.get('/leads/:leadId', (req: Request, res: Response) => {
+    const leadId = typeof req.params.leadId === 'string' ? req.params.leadId.trim() : '';
+    if (!/^lead_[a-zA-Z0-9-]{4,60}$/.test(leadId)) {
+      res.status(400).json({
+        valid: false,
+        error: 'Invalid leadId format.',
+        code: 'INVALID_LEAD_ID',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+
+    const lead = leadsStoreService.getLead(leadId);
+    if (!lead) {
+      res.status(404).json({
+        valid: false,
+        error: `Lead "${leadId}" not found.`,
+        code: 'LEAD_NOT_FOUND',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+
+    const pageSummaries = buildPageSummaries(lead.sourceUrls, lead.pages);
+
+    res.status(200).json({
+      leadId: lead.leadId,
+      fullName: lead.fullName,
+      role: lead.role,
+      companyName: lead.companyName,
+      domain: lead.companyDomain,
+      cacheHit: lead.cacheHit,
+      cachedAt: lead.cachedAt,
+      crawlDurationMs: lead.crawlDurationMs,
+      llmDurationMs: lead.llmDurationMs,
+      draftDurationMs: lead.draftDurationMs ?? 0,
+      latencyMs: lead.latencyMs ?? lead.crawlDurationMs + lead.llmDurationMs + (lead.draftDurationMs ?? 0),
+      dossier: lead.dossier,
+      drafts: lead.drafts ?? [],
+      tokenUsage: lead.tokenUsage,
+      draftTokenUsage: lead.draftTokenUsage,
+      qaSummary: lead.qaSummary,
+      sourceUrls: lead.sourceUrls,
+      pageSummaries,
+      createdAt: lead.createdAt,
+      updatedAt: lead.updatedAt,
+    });
   });
 
   // Live Cache Telemetry Metrics
@@ -451,6 +733,16 @@ async function createApp() {
   // Live LLM Token & Cost Usage Ledger Metrics
   apiRouter.get('/metrics/usage', (_req: Request, res: Response) => {
     res.status(200).json(usageLedgerService.getUsageSummary());
+  });
+
+  // Live Stage 3 Quality Gate Telemetry Metrics
+  apiRouter.get('/metrics/qa', (_req: Request, res: Response) => {
+    res.status(200).json(leadsStoreService.getQaMetrics());
+  });
+
+  // Live Async Job Latency & DLQ Telemetry Metrics
+  apiRouter.get('/metrics/latency', (_req: Request, res: Response) => {
+    res.status(200).json(jobOrchestrator.getLatencyMetrics());
   });
 
   // Malformed JSON error handler inside /api

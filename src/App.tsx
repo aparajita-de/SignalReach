@@ -18,7 +18,12 @@ import { BulkCsvQueuePage } from './pages/BulkCsvQueuePage';
 import { PromptEvalsPage } from './pages/PromptEvalsPage';
 import { ResearchWorkspacePage } from './pages/ResearchWorkspacePage';
 import { SenderProfilesPage } from './pages/SenderProfilesPage';
-import { fetchCacheMetrics, fetchUsageMetrics } from './services/apiClient';
+import {
+  fetchCacheMetrics,
+  fetchLatencyMetrics,
+  fetchQaMetrics,
+  fetchUsageMetrics,
+} from './services/apiClient';
 import type { BenchmarkMetrics, NavViewId } from './types/signalreach';
 
 const INITIAL_METRICS: BenchmarkMetrics = {
@@ -38,17 +43,26 @@ function AppShell() {
 
   const refreshMetrics = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [cacheStats, usageStats] = await Promise.all([
+      const [cacheStats, usageStats, qaStats, latencyStats] = await Promise.all([
         fetchCacheMetrics(signal),
         fetchUsageMetrics(signal),
+        fetchQaMetrics(signal),
+        fetchLatencyMetrics(signal),
       ]);
 
       setMetrics((prev) => ({
         ...prev,
-        totalRuns: Math.max(cacheStats.totalRequests, usageStats.totalCalls),
+        totalRuns: Math.max(
+          cacheStats.totalRequests,
+          usageStats.totalCalls,
+          latencyStats.totalCompletedJobs
+        ),
         cacheHitRate: cacheStats.cacheHitRatePct,
+        qaPassRate: qaStats.finalPassRatePct,
         avgLatencySeconds:
-          usageStats.avgDurationMs > 0
+          latencyStats.totalCompletedJobs > 0
+            ? latencyStats.avgLatencySec
+            : usageStats.avgDurationMs > 0
             ? Number((usageStats.avgDurationMs / 1000).toFixed(1))
             : prev.avgLatencySeconds,
         avgCostUsd: usageStats.avgCostPerLeadUsd,

@@ -250,6 +250,12 @@ export interface Stage2EmailDraft {
   tone: EmailTone;
   promptVersion: string;
   focusSignal?: string;
+  qualityScore?: number;
+  initialQualityScore?: number;
+  qualityPassed?: boolean;
+  qualityNotes?: string;
+  qualityIssues?: string[];
+  wasRepaired?: boolean;
   createdAt: string;
 }
 
@@ -267,8 +273,83 @@ export interface DraftsRunResult {
   leadId: string;
   drafts: Stage2EmailDraft[];
   tokenUsage: Stage2TokenUsage;
+  qaSummary?: {
+    passedCount: number;
+    repairedCount: number;
+    qaCostUsd: number;
+    qaDurationMs: number;
+  };
   durationMs: number;
   correlationId?: string;
+}
+
+export interface QaMetricsSummary {
+  totalDrafts: number;
+  firstPassRatePct: number;
+  finalPassRatePct: number;
+  repairedCount: number;
+  avgQualityScore: number;
+}
+
+export type PipelineJobStatus = 'queued' | 'running' | 'ready' | 'failed';
+
+export type PipelineStepName =
+  | 'queued'
+  | 'cache'
+  | 'scrape'
+  | 'dossier'
+  | 'drafting'
+  | 'qa'
+  | 'ready'
+  | 'failed';
+
+export interface JobStreamEvent {
+  jobId: string;
+  leadId: string;
+  correlationId?: string;
+  status: PipelineJobStatus;
+  attempt: number;
+  maxAttempts: number;
+  step: PipelineStepName;
+  message: string;
+  timestamp: string;
+  latencyMs?: number;
+  error?: string;
+}
+
+export interface LatencyMetricsSummary {
+  totalCompletedJobs: number;
+  avgLatencySec: number;
+  p95LatencySec: number;
+  dlqCount: number;
+}
+
+export interface PersistedLeadResponse {
+  leadId: string;
+  fullName: string;
+  role: string;
+  companyName: string;
+  domain: string;
+  cacheHit: boolean;
+  cachedAt: string;
+  crawlDurationMs: number;
+  llmDurationMs: number;
+  draftDurationMs: number;
+  latencyMs: number;
+  dossier: Stage1Dossier;
+  drafts: Stage2EmailDraft[];
+  tokenUsage: Stage1TokenUsage;
+  draftTokenUsage?: Stage2TokenUsage;
+  qaSummary?: {
+    passedCount: number;
+    repairedCount: number;
+    qaCostUsd: number;
+    qaDurationMs: number;
+  };
+  sourceUrls: string[];
+  pageSummaries: CrawlPageSummary[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type ToastVariant = 'info' | 'success' | 'warning';

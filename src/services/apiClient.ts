@@ -5,6 +5,10 @@ import type {
   DossierRunResult,
   DraftsRunResult,
   EmailTone,
+  LatencyMetricsSummary,
+  PersistedLeadResponse,
+  PipelineJobStatus,
+  QaMetricsSummary,
   Stage1Dossier,
   Stage1TokenUsage,
   Stage2EmailDraft,
@@ -51,6 +55,18 @@ export type DossierApiResult =
 
 export type DraftsApiResult =
   | { ok: true; data: DraftsRunResult }
+  | { ok: false; failure: DomainValidationFailure };
+
+export interface EnqueueResearchResponse {
+  jobId: string;
+  leadId: string;
+  domain: string;
+  status: PipelineJobStatus;
+  correlationId?: string;
+}
+
+export type EnqueueResearchApiResult =
+  | { ok: true; data: EnqueueResearchResponse }
   | { ok: false; failure: DomainValidationFailure };
 
 function createRequestId(): string {
@@ -100,6 +116,34 @@ export async function fetchUsageMetrics(signal?: AbortSignal): Promise<UsageMetr
   }
 
   return (await response.json()) as UsageMetricsSummary;
+}
+
+export async function fetchQaMetrics(signal?: AbortSignal): Promise<QaMetricsSummary> {
+  const response = await fetch('/api/metrics/qa', {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`QA metrics probe returned ${response.status}`);
+  }
+
+  return (await response.json()) as QaMetricsSummary;
+}
+
+export async function fetchLatencyMetrics(signal?: AbortSignal): Promise<LatencyMetricsSummary> {
+  const response = await fetch('/api/metrics/latency', {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Latency metrics probe returned ${response.status}`);
+  }
+
+  return (await response.json()) as LatencyMetricsSummary;
 }
 
 export async function validateCompanyDomain(
@@ -428,6 +472,10 @@ export async function generateEmailDraftsApi(
           leadId: payload.leadId,
           drafts: payload.drafts as Stage2EmailDraft[],
           tokenUsage: payload.tokenUsage as Stage2TokenUsage,
+          qaSummary:
+            payload.qaSummary && typeof payload.qaSummary === 'object'
+              ? (payload.qaSummary as DraftsRunResult['qaSummary'])
+              : undefined,
           durationMs: typeof payload.durationMs === 'number' ? payload.durationMs : 0,
           correlationId,
         },
@@ -462,4 +510,114 @@ export async function generateEmailDraftsApi(
       },
     };
   }
+}
+
+export async function enqueueResearchPipelineApi(
+  input: {
+    fullName: string;
+    role: string;
+    companyName: string;
+    companyDomain: string;
+    senderValueProp: string;
+    senderCta: string;
+    tone?: EmailTone;
+    focusSignal?: string;
+    forceRefresh?: boolean;
+  },
+  idempotencyKey: string
+): Promise<EnqueueResearchApiResult> {
+  const requestId = createRequestId();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Request-ID': requestId,
+    'Idempotency-Key': idempotencyKey,
+  };
+
+  try {
+    const response = await fetch('/api/leads/research', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        fullName: input.fullName,
+        role: input.role,
+        companyName: input.companyName,
+        companyDomain: input.companyDomain,
+        senderValueProp: input.senderValueProp,
+        senderCta: input.senderCta,
+        tone: input.tone ?? 'Direct',
+        ...(input.focusSignal ? { focusSignal: input.focusSignal } : {}),
+        forceRefresh: Boolean(input.forceRefresh),
+      }),
+    });
+
+    const correlationId = response.headers.get('X-Request-ID') || requestId;
+
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = (await response.json()) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+
+    if (
+      (response.status === 202 || response.ok) &&
+      typeof payload.jobId === 'string' &&
+      typeof payload.leadId === 'string'
+    ) {
+      return {
+        ok: true,
+        data: {
+          jobId: payload.jobId,
+          leadId: payload.leadId,
+          domain: typeof payload.domain === 'string' ? payload.domain : input.companyDomain,
+          status: (payload.status as PipelineJobStatus) ?? 'queued',
+          correlationId,
+        },
+      };
+    }
+
+    return {
+      ok: false,
+      failure: {
+        valid: false,
+        error:
+          typeof payload.error === 'string'
+            ? payload.error
+            : typeof payload.message === 'string'
+            ? payload.message
+            : `Pipeline enqueue rejected (HTTP ${response.status}).`,
+        code: typeof payload.code === 'string' ? payload.code : undefined,
+        domain: typeof payload.domain === 'string' ? payload.domain : undefined,
+        blockedIp: typeof payload.blockedIp === 'string' ? payload.blockedIp : undefined,
+        correlationId:
+          typeof payload.correlationId === 'string' ? payload.correlationId : correlationId,
+        retryAfterSec:
+          typeof payload.retryAfterSec === 'number' ? payload.retryAfterSec : undefined,
+      },
+    };
+  } catch {
+    return {
+      ok: false,
+      failure: {
+        valid: false,
+        error: 'Unable to reach the research pipeline API. Verify the server is running.',
+        code: 'API_UNREACHABLE',
+        correlationId: requestId,
+      },
+    };
+  }
+}
+
+export async function fetchLeadRecordApi(leadId: string): Promise<PersistedLeadResponse> {
+  const response = await fetch(`/api/leads/${encodeURIComponent(leadId)}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch lead record (${response.status})`);
+  }
+
+  return (await response.json()) as PersistedLeadResponse;
 }

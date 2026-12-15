@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowUpRight,
   Check,
+  CheckCircle2,
   Coins,
   Copy,
   Link2,
@@ -11,6 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
@@ -130,7 +133,7 @@ export function EmailDraftsPanel({
   });
   const [copied, setCopied] = useState(false);
 
-  // Sync editable state whenever new Stage 2 drafts arrive
+  // Sync editable state whenever new Stage 2+3 drafts arrive
   useEffect(() => {
     if (!draftsResult || draftsResult.drafts.length === 0) {
       setEditedSubjects({ trigger_based: '', problem_focused: '', ultra_short: '' });
@@ -157,7 +160,6 @@ export function EmailDraftsPanel({
     setEditedSubjects(nextSubjects);
     setEditedBodies(nextBodies);
 
-    // Ensure selected tab points to an available variant
     if (!draftsResult.drafts.some((d) => d.variantType === selectedVariantId)) {
       setSelectedVariantId(draftsResult.drafts[0].variantType);
     }
@@ -174,8 +176,19 @@ export function EmailDraftsPanel({
   const currentSubject = editedSubjects[selectedVariantId] ?? activeDraft?.subjectLine ?? '';
   const currentBody = editedBodies[selectedVariantId] ?? activeDraft?.body ?? '';
   const liveWordCount = countWords(currentBody);
-  const isOverWordLimit = liveWordCount > 105;
+  const isOverWordLimit = liveWordCount > 120;
   const safeCitedUrls = (activeDraft?.citedUrls ?? []).filter(isSafeHttpUrl);
+
+  const qaScore = activeDraft?.qualityScore ?? null;
+  const initialQaScore = activeDraft?.initialQualityScore ?? qaScore;
+  const qaPassed = activeDraft?.qualityPassed ?? true;
+  const qaNotes = activeDraft?.qualityNotes ?? '';
+  const qaIssues = activeDraft?.qualityIssues ?? [];
+  const wasRepaired = activeDraft?.wasRepaired === true;
+
+  const totalDraftAndQaCost =
+    (draftsResult?.tokenUsage.estimatedCostUsd ?? 0) +
+    (draftsResult?.qaSummary?.qaCostUsd ?? 0);
 
   const handleCopyDraft = async () => {
     if (!currentBody.trim() && !currentSubject.trim()) return;
@@ -213,9 +226,8 @@ export function EmailDraftsPanel({
       aria-labelledby="drafts-panel-heading"
       className="h-full flex flex-col neo-card overflow-hidden"
     >
-      {/* Header + Phase 7 Badge + Underlined Tabs */}
+      {/* Header + Controls + Underlined Tabs */}
       <div className="px-5 sm:px-6 pt-4 pb-0 border-b-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#141414]">
-        {/* Top Row: Heading + Phase 7 Subtle Notice Badge */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
           <div className="min-w-0">
             <h2
@@ -229,16 +241,30 @@ export function EmailDraftsPanel({
             </p>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-black dark:border-white/80 bg-white dark:bg-[#1C1C1C] px-2.5 py-0.5 text-[10px] font-mono font-bold text-neutral-700 dark:text-neutral-300">
-            <ShieldCheck
-              className="w-3 h-3 text-[#2563EB] dark:text-[#FACC15] shrink-0"
-              aria-hidden="true"
-            />
-            <span>Stage 3 Quality Gate &amp; Self-Healing QA will be wired in Phase 7</span>
-          </span>
+          {hasDrafts && qaScore !== null ? (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border-2 border-black px-2.5 py-0.5 text-[11px] font-mono font-bold tabular-nums shadow-[2px_2px_0px_#000000] whitespace-nowrap ${
+                qaPassed ? 'bg-[#34D399] text-black' : 'bg-[#FACC15] text-black'
+              }`}
+            >
+              {qaPassed ? (
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {qaPassed ? `QA PASSED: ${qaScore}/100` : `NEEDS REVIEW: ${qaScore}/100`}
+              </span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-black dark:border-white bg-[#34D399] text-black px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase whitespace-nowrap">
+              <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>Stage 3 Quality Gate Active</span>
+            </span>
+          )}
         </div>
 
-        {/* Controls Row: Tone Selector + Regenerate + Stage 2 Cost / Word Count */}
+        {/* Controls Row: Tone Selector + Regenerate + Cost & Word Count */}
         {dossierResult && (
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -263,7 +289,7 @@ export function EmailDraftsPanel({
                 type="button"
                 onClick={() => onRegenerateDrafts(tone, focusSignal)}
                 disabled={isDrafting || isExtractingDossier}
-                title="Re-run Stage 2 email drafting using the cached dossier (zero re-scraping)"
+                title="Re-run Stage 2 drafting & Stage 3 QA using the cached dossier (zero re-scraping)"
                 className="neo-btn-secondary inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wide disabled:opacity-50"
               >
                 <RefreshCw
@@ -293,10 +319,7 @@ export function EmailDraftsPanel({
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] px-2.5 py-0.5 text-[10px] font-mono font-bold tabular-nums text-black dark:text-white">
                   <Coins className="w-3 h-3 text-[#2563EB] dark:text-[#FACC15]" aria-hidden="true" />
-                  <span>
-                    Stage 2 ({draftsResult.tokenUsage.promptVersion}):{' '}
-                    {formatCostUsd(draftsResult.tokenUsage.estimatedCostUsd)}
-                  </span>
+                  <span>Draft+QA: {formatCostUsd(totalDraftAndQaCost)}</span>
                 </span>
                 <span
                   className={`font-mono text-[11px] font-bold tabular-nums px-2.5 py-0.5 rounded-full border-2 border-black whitespace-nowrap ${
@@ -320,6 +343,7 @@ export function EmailDraftsPanel({
         >
           {VARIANT_TABS.map((variant) => {
             const isSelected = variant.id === selectedVariantId;
+            const tabDraft = draftsResult?.drafts.find((d) => d.variantType === variant.id);
             return (
               <button
                 key={variant.id}
@@ -327,13 +351,24 @@ export function EmailDraftsPanel({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setSelectedVariantId(variant.id)}
-                className={`pb-2.5 pt-1 font-display text-xs sm:text-sm font-bold tracking-wide border-b-[3px] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none ${
+                className={`pb-2.5 pt-1 inline-flex items-center gap-1.5 font-display text-xs sm:text-sm font-bold tracking-wide border-b-[3px] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none ${
                   isSelected
                     ? 'border-black dark:border-[#FACC15] text-black dark:text-[#FACC15]'
                     : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-black dark:hover:text-white'
                 }`}
               >
-                {variant.label}
+                <span>{variant.label}</span>
+                {tabDraft && typeof tabDraft.qualityScore === 'number' && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded border border-black font-mono text-[10px] font-bold leading-tight ${
+                      tabDraft.qualityPassed
+                        ? 'bg-[#34D399] text-black'
+                        : 'bg-[#FACC15] text-black'
+                    }`}
+                  >
+                    {tabDraft.qualityScore}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -355,7 +390,7 @@ export function EmailDraftsPanel({
               />
               <div className="min-w-0">
                 <p className="font-display text-xs font-bold uppercase tracking-wide text-red-950 dark:text-red-200">
-                  Stage 2 Drafting Error
+                  Stage 2 / 3 Pipeline Error
                 </p>
                 <p className="mt-1 text-xs font-medium text-red-900 dark:text-red-200/95 leading-relaxed">
                   {draftError.error}
@@ -380,11 +415,14 @@ export function EmailDraftsPanel({
           <div className="flex-1 flex flex-col gap-4">
             <div className="rounded-xl border-2 border-black dark:border-white bg-[#2563EB] text-white px-4 py-3.5 shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <Loader2 className="w-4 h-4 animate-spin text-[#FACC15] shrink-0" aria-hidden="true" />
+                <Loader2
+                  className="w-4 h-4 animate-spin text-[#FACC15] shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="font-display text-xs font-bold uppercase tracking-[0.06em]">
                   {isExtractingDossier
                     ? 'Stage 1 crawling & verifying dossier before drafting...'
-                    : 'Stage 2 drafting 3 citation-backed variants...'}
+                    : 'Drafting 3 variants & running Stage 3 Quality Gate + Self-Healing QA...'}
                 </span>
               </div>
               <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border-2 border-black bg-[#FACC15] text-black uppercase">
@@ -409,16 +447,16 @@ export function EmailDraftsPanel({
             <div className="rounded-xl border-2 border-black dark:border-white bg-[#2563EB] text-white px-4 py-3.5 shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-display text-xs font-bold uppercase tracking-[0.08em]">
-                  Stage 2 Multi-Variant Drafting Engine Ready
+                  Stage 2 Drafting + Stage 3 Self-Healing QA Ready
                 </span>
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full border-2 border-black bg-[#34D399] text-black font-mono text-[10px] font-bold uppercase">
-                  Prompt v1.0
+                  Judge v1.0
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-blue-50 leading-relaxed">
-                Click <strong>Run Research Pipeline</strong> above to automatically crawl the target
-                company, verify buying signals, and draft 3 distinct citation-grounded emails under
-                105 words.
+                Click <strong>Run Research Pipeline</strong> above to crawl the target company,
+                extract verified signals, draft 3 personalized variants, and automatically grade and
+                self-heal each draft through the Stage 3 Quality Gate.
               </p>
             </div>
 
@@ -428,32 +466,101 @@ export function EmailDraftsPanel({
               </div>
               <div>
                 <h3 className="font-display text-sm font-bold uppercase tracking-wide text-black dark:text-white">
-                  3 Personalized Variants Will Appear Here
+                  3 QA-Verified Variants Will Appear Here
                 </h3>
                 <p className="mt-1 text-xs font-medium text-neutral-600 dark:text-neutral-400 max-w-md leading-relaxed">
-                  Trigger-Based, Problem-Focused, and Ultra-Short drafts will populate with editable
-                  subject lines, live word counts, clickable source citations, and 1-click Gmail
-                  export.
+                  Each Trigger-Based, Problem-Focused, and Ultra-Short draft is audited for word
+                  count, spam buzzwords, and strict URL citations — with 1 automatic repair pass if
+                  any check fails.
                 </p>
               </div>
             </div>
           </div>
         ) : (
-          /* Live Editable Draft Workspace */
+          /* Live Editable Draft Workspace with Stage 3 Quality Gate Banner */
           <div className="flex-1 flex flex-col gap-4">
-            {/* Compact Cobalt Status Strip */}
-            <div className="rounded-xl border-2 border-black dark:border-white bg-[#2563EB] text-white px-4 py-2.5 shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#FACC15] shrink-0" aria-hidden="true" />
-                <span className="font-display text-xs font-bold uppercase tracking-[0.06em]">
-                  {activeTabConfig.label} · Grounded in {safeCitedUrls.length}{' '}
-                  {safeCitedUrls.length === 1 ? 'Verified URL' : 'Verified URLs'}
+            {/* Real Stage 3 Quality Gate Banner */}
+            <div
+              className={`rounded-xl border-2 border-black dark:border-white px-4 py-3.5 shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15] space-y-2 ${
+                qaPassed
+                  ? 'bg-[#2563EB] text-white'
+                  : 'bg-[#FEF3C7] dark:bg-[#3A2808] text-black dark:text-amber-100'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border-2 border-black px-2.5 py-0.5 text-[11px] font-mono font-bold uppercase whitespace-nowrap ${
+                      qaPassed
+                        ? 'bg-[#34D399] text-black'
+                        : 'bg-[#FCA5A5] text-black'
+                    }`}
+                  >
+                    {qaPassed ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {qaPassed
+                        ? `QA PASSED: ${qaScore ?? 0}/100`
+                        : `NEEDS REVIEW: ${qaScore ?? 0}/100`}
+                    </span>
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border-2 border-black px-2 py-0.5 text-[10px] font-mono font-bold uppercase whitespace-nowrap ${
+                      safeCitedUrls.length > 0
+                        ? 'bg-white text-black'
+                        : 'bg-[#FCA5A5] text-black'
+                    }`}
+                  >
+                    <Link2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>
+                      {safeCitedUrls.length > 0 ? 'Citations Verified' : 'Citations Missing'}
+                    </span>
+                  </span>
+
+                  <span className="inline-flex items-center rounded-full border-2 border-black bg-[#FAF9F5] text-black px-2 py-0.5 text-[10px] font-mono font-bold tabular-nums whitespace-nowrap">
+                    {liveWordCount} words
+                  </span>
+
+                  {wasRepaired && initialQaScore !== null && qaScore !== null && (
+                    <span className="inline-flex items-center gap-1 rounded-full border-2 border-black bg-[#FACC15] text-black px-2.5 py-0.5 text-[10px] font-mono font-bold whitespace-nowrap">
+                      <Wrench className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        Auto-Repaired (Initial {initialQaScore} → Final {qaScore})
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <span
+                  className={`font-mono text-[10px] font-bold tabular-nums ${
+                    qaPassed ? 'text-blue-100' : 'text-amber-900 dark:text-amber-200'
+                  }`}
+                >
+                  {((draftsResult?.durationMs ?? 0) / 1000).toFixed(1)}s total
                 </span>
               </div>
-              <span className="font-mono text-[10px] font-bold text-blue-100 tabular-nums">
-                {draftsResult?.tokenUsage.model} ·{' '}
-                {((draftsResult?.durationMs ?? 0) / 1000).toFixed(1)}s
-              </span>
+
+              {qaNotes && (
+                <p
+                  className={`text-xs font-medium leading-relaxed ${
+                    qaPassed ? 'text-blue-50' : 'text-neutral-900 dark:text-amber-100'
+                  }`}
+                >
+                  {qaNotes}
+                </p>
+              )}
+
+              {!qaPassed && qaIssues.length > 0 && (
+                <ul className="pt-1 pl-4 list-disc space-y-0.5 text-[11px] font-semibold text-red-900 dark:text-amber-200">
+                  {qaIssues.map((issue, idx) => (
+                    <li key={idx}>{issue}</li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             {/* Editable Subject Line */}
@@ -494,7 +601,7 @@ export function EmailDraftsPanel({
                       : 'text-neutral-600 dark:text-neutral-400'
                   }`}
                 >
-                  {liveWordCount} / 105 words
+                  {liveWordCount} / 120 max words
                 </span>
               </div>
               <textarea

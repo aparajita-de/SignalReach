@@ -37,6 +37,12 @@ export interface PersistedEmailDraft {
   tone: EmailTone;
   promptVersion: string;
   focusSignal?: string;
+  qualityScore?: number;
+  initialQualityScore?: number;
+  qualityPassed?: boolean;
+  qualityNotes?: string;
+  qualityIssues?: string[];
+  wasRepaired?: boolean;
   createdAt: string;
 }
 
