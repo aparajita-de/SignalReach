@@ -1,12 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Play, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  Loader2,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import type { DomainValidationFailure } from '../services/apiClient';
 import type { LeadInput, SenderProfile } from '../types/signalreach';
 
 interface ProspectFormProps {
   profiles: SenderProfile[];
   defaultProfile: SenderProfile | null;
+  selectedProfileId: string;
+  onSelectProfile: (profileId: string) => void;
   profilesLoading: boolean;
-  onRunPipeline: (lead: LeadInput) => void;
+  isValidatingDomain: boolean;
+  securityAlert: DomainValidationFailure | null;
+  onDismissSecurityAlert: () => void;
+  onRunPipeline: (lead: LeadInput) => Promise<string | null>;
 }
 
 type FormErrors = Partial<Record<keyof LeadInput, string>>;
@@ -32,51 +46,43 @@ const SAMPLE_PROSPECT = {
     'We help high-velocity engineering teams cut CI/CD flakiness by 62% and automate release readiness checks without slowing down weekly shipping cadences.',
 };
 
-const DOMAIN_REGEX = /^(?:https?:\/\/)?(?:www\.)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?:\/.*)?$/;
-
-function normalizeDomain(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^https?:\/\//i, '')
-    .replace(/^www\./i, '')
-    .split('/')[0]
-    .toLowerCase();
-}
-
 export function ProspectForm({
   profiles,
   defaultProfile,
+  selectedProfileId,
+  onSelectProfile,
   profilesLoading,
+  isValidatingDomain,
+  securityAlert,
+  onDismissSecurityAlert,
   onRunPipeline,
 }: ProspectFormProps) {
   const [form, setForm] = useState<LeadInput>(INITIAL_FORM);
-  const [selectedProfileId, setSelectedProfileId] = useState<string>('');
   const [errors, setErrors] = useState<FormErrors>({});
 
-  // Track which default profile ID we last auto-applied so manual edits aren't overwritten
-  const lastAutoAppliedKeyRef = useRef<string | null>(null);
+  // Sync form positioning fields whenever the active selectedProfileId changes (from Header or Form)
+  const lastAppliedProfileKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (profilesLoading) return;
 
-    if (!defaultProfile) {
-      if (selectedProfileId && !profiles.some((p) => p.id === selectedProfileId)) {
-        setSelectedProfileId('');
+    const chosen = profiles.find((p) => p.id === selectedProfileId) ?? null;
+    if (!chosen) {
+      if (lastAppliedProfileKeyRef.current !== null && selectedProfileId === '') {
+        lastAppliedProfileKeyRef.current = null;
+        setForm((prev) => ({ ...prev, senderProfileId: undefined }));
       }
       return;
     }
 
-    const defaultKey = `${defaultProfile.userId}:${defaultProfile.id}`;
-    const selectedStillExists = profiles.some((p) => p.id === selectedProfileId);
-
-    if (lastAutoAppliedKeyRef.current !== defaultKey || !selectedStillExists) {
-      lastAutoAppliedKeyRef.current = defaultKey;
-      setSelectedProfileId(defaultProfile.id);
+    const profileKey = `${chosen.userId}:${chosen.id}:${chosen.updatedAt}`;
+    if (lastAppliedProfileKeyRef.current !== profileKey) {
+      lastAppliedProfileKeyRef.current = profileKey;
       setForm((prev) => ({
         ...prev,
-        valueProposition: defaultProfile.valueProposition,
-        preferredCta: defaultProfile.defaultCta,
-        senderProfileId: defaultProfile.id,
+        valueProposition: chosen.valueProposition,
+        preferredCta: chosen.defaultCta,
+        senderProfileId: chosen.id,
       }));
       setErrors((prev) => {
         const next = { ...prev };
@@ -85,17 +91,17 @@ export function ProspectForm({
         return next;
       });
     }
-  }, [defaultProfile, profiles, profilesLoading, selectedProfileId]);
+  }, [profiles, profilesLoading, selectedProfileId]);
 
   const handleProfileChange = (nextProfileId: string) => {
-    setSelectedProfileId(nextProfileId);
+    onSelectProfile(nextProfileId);
     const chosen = profiles.find((p) => p.id === nextProfileId);
-
     if (!chosen) {
       setForm((prev) => ({ ...prev, senderProfileId: undefined }));
       return;
     }
 
+    lastAppliedProfileKeyRef.current = `${chosen.userId}:${chosen.id}:${chosen.updatedAt}`;
     setForm((prev) => ({
       ...prev,
       valueProposition: chosen.valueProposition,
@@ -113,6 +119,9 @@ export function ProspectForm({
 
   const updateField = <K extends keyof LeadInput>(key: K, value: LeadInput[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (key === 'companyDomain' && securityAlert) {
+      onDismissSecurityAlert();
+    }
     if (errors[key]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -136,8 +145,6 @@ export function ProspectForm({
     }
     if (!form.companyDomain.trim()) {
       nextErrors.companyDomain = 'Enter a company domain (e.g. linear.app).';
-    } else if (!DOMAIN_REGEX.test(form.companyDomain.trim())) {
-      nextErrors.companyDomain = 'Enter a valid domain format like linear.app.';
     }
     if (!form.valueProposition.trim()) {
       nextErrors.valueProposition = 'Describe your product value proposition.';
@@ -152,7 +159,7 @@ export function ProspectForm({
     return nextErrors;
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
@@ -160,24 +167,26 @@ export function ProspectForm({
       return;
     }
 
-    const cleanedDomain = normalizeDomain(form.companyDomain);
     const payload: LeadInput = {
       ...form,
       fullName: form.fullName.trim(),
       roleTitle: form.roleTitle.trim(),
       companyName: form.companyName.trim(),
-      companyDomain: cleanedDomain,
+      companyDomain: form.companyDomain.trim(),
       valueProposition: form.valueProposition.trim(),
       preferredCta: form.preferredCta.trim(),
       senderProfileId: selectedProfileId || undefined,
     };
 
-    setForm(payload);
     setErrors({});
-    onRunPipeline(payload);
+    const sanitizedDomain = await onRunPipeline(payload);
+    if (sanitizedDomain) {
+      setForm((prev) => ({ ...prev, companyDomain: sanitizedDomain }));
+    }
   };
 
   const handleFillSample = () => {
+    onDismissSecurityAlert();
     setForm((prev) => ({
       ...prev,
       fullName: SAMPLE_PROSPECT.fullName,
@@ -193,6 +202,7 @@ export function ProspectForm({
   };
 
   const handleReset = () => {
+    onDismissSecurityAlert();
     const activeProfile = profiles.find((p) => p.id === selectedProfileId) ?? defaultProfile;
     setForm({
       ...INITIAL_FORM,
@@ -204,27 +214,24 @@ export function ProspectForm({
   };
 
   const baseInputClasses =
-    'w-full rounded-lg border bg-slate-50/70 dark:bg-[#0B1020] px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 dark:focus:border-indigo-400';
+    'w-full rounded-lg border-2 bg-[#FAF9F5] dark:bg-[#111111] px-3.5 py-2.5 text-sm font-medium text-black dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-500 transition-colors focus:outline-none focus:bg-white dark:focus:bg-[#161616] focus:ring-2 focus:ring-[#2563EB]';
 
   const getFieldBorder = (field: keyof LeadInput) =>
-    errors[field]
-      ? 'border-rose-500 dark:border-rose-500/80'
-      : 'border-slate-200 dark:border-[#232F4D] hover:border-slate-300 dark:hover:border-slate-600';
+    errors[field] || (field === 'companyDomain' && securityAlert)
+      ? 'border-red-600 dark:border-red-400'
+      : 'border-black dark:border-white/85';
 
   return (
-    <section
-      aria-labelledby="prospect-form-heading"
-      className="rounded-xl border border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#131B31]"
-    >
-      <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-[#232F4D] flex flex-wrap items-center justify-between gap-3">
+    <section aria-labelledby="prospect-form-heading" className="neo-card overflow-hidden">
+      <div className="px-5 sm:px-6 py-4 border-b-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#141414] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2
             id="prospect-form-heading"
-            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+            className="font-display text-sm sm:text-base font-bold uppercase tracking-[0.08em] text-black dark:text-white"
           >
             Prospect &amp; Value Proposition
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs font-medium text-neutral-600 dark:text-neutral-400">
             Provide prospect details and positioning to ground research signals and outreach drafts.
           </p>
         </div>
@@ -238,9 +245,9 @@ export function ProspectForm({
             <select
               id="load-sender-profile"
               value={selectedProfileId}
-              disabled={profilesLoading || profiles.length === 0}
+              disabled={profilesLoading || profiles.length === 0 || isValidatingDomain}
               onChange={(e) => handleProfileChange(e.target.value)}
-              className="appearance-none h-8 pl-3 pr-8 rounded-lg border border-slate-200 dark:border-[#232F4D] bg-slate-50 dark:bg-[#0B1020] text-xs font-medium text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 disabled:opacity-60 max-w-[230px] truncate"
+              className="appearance-none h-9 pl-3 pr-8 rounded-lg border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] text-xs font-bold text-black dark:text-white shadow-[2px_2px_0px_#000000] dark:shadow-[2px_2px_0px_#FACC15] transition-colors focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-60 max-w-[230px] truncate cursor-pointer"
             >
               {profilesLoading ? (
                 <option value="">Loading profiles...</option>
@@ -259,7 +266,7 @@ export function ProspectForm({
               )}
             </select>
             <ChevronDown
-              className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 pointer-events-none"
+              className="w-3.5 h-3.5 text-black dark:text-white absolute right-2.5 pointer-events-none"
               aria-hidden="true"
             />
           </div>
@@ -267,7 +274,8 @@ export function ProspectForm({
           <button
             type="button"
             onClick={handleFillSample}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            disabled={isValidatingDomain}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border-2 border-black dark:border-white bg-[#FACC15] text-black font-bold text-xs uppercase tracking-wide shadow-[2px_2px_0px_#000000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none hover:bg-[#EAB308] disabled:opacity-60 transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Load Sample</span>
@@ -276,7 +284,8 @@ export function ProspectForm({
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#192340] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            disabled={isValidatingDomain}
+            className="neo-btn-secondary inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold uppercase tracking-wide disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Reset</span>
@@ -285,12 +294,48 @@ export function ProspectForm({
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-6 space-y-5">
+        {/* Inline Security Alert Banner when Domain is Blocked */}
+        {securityAlert && (
+          <div
+            role="alert"
+            className="rounded-lg border-2 border-black dark:border-red-400 bg-[#FEE2E2] dark:bg-red-950/80 px-4 py-3.5 shadow-[3px_3px_0px_#000000] flex items-start gap-3"
+          >
+            <ShieldAlert
+              className="w-5 h-5 mt-0.5 shrink-0 text-red-700 dark:text-red-300"
+              aria-hidden="true"
+            />
+            <div className="flex-1 min-w-0">
+              <p className="font-display text-sm font-bold uppercase tracking-wide text-red-950 dark:text-red-200">
+                Domain Rejected by Security Guard
+              </p>
+              <p className="mt-1 text-xs font-medium text-red-900 dark:text-red-200/95 leading-relaxed">
+                {securityAlert.error}
+              </p>
+              {(securityAlert.code || securityAlert.correlationId) && (
+                <p className="mt-1.5 text-[11px] font-mono tabular-nums font-bold text-red-800 dark:text-red-300/80">
+                  {securityAlert.code ? `REASON: ${securityAlert.code}` : ''}
+                  {securityAlert.code && securityAlert.correlationId ? ' · ' : ''}
+                  {securityAlert.correlationId ? `REQ: ${securityAlert.correlationId}` : ''}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onDismissSecurityAlert}
+              aria-label="Dismiss security alert"
+              className="p-1 -m-1 rounded-md text-red-900 dark:text-red-200 hover:bg-black/10 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Prospect Identity Row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div>
             <label
               htmlFor="lead-full-name"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
             >
               Lead Full Name
             </label>
@@ -307,7 +352,7 @@ export function ProspectForm({
             {errors.fullName && (
               <p
                 id="lead-full-name-error"
-                className="mt-1.5 text-xs text-rose-600 dark:text-rose-400"
+                className="mt-1.5 text-xs font-bold text-red-600 dark:text-red-400"
               >
                 {errors.fullName}
               </p>
@@ -317,7 +362,7 @@ export function ProspectForm({
           <div>
             <label
               htmlFor="lead-role-title"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
             >
               Role / Title
             </label>
@@ -334,7 +379,7 @@ export function ProspectForm({
             {errors.roleTitle && (
               <p
                 id="lead-role-title-error"
-                className="mt-1.5 text-xs text-rose-600 dark:text-rose-400"
+                className="mt-1.5 text-xs font-bold text-red-600 dark:text-red-400"
               >
                 {errors.roleTitle}
               </p>
@@ -344,7 +389,7 @@ export function ProspectForm({
           <div>
             <label
               htmlFor="lead-company-name"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
             >
               Company Name
             </label>
@@ -361,7 +406,7 @@ export function ProspectForm({
             {errors.companyName && (
               <p
                 id="lead-company-name-error"
-                className="mt-1.5 text-xs text-rose-600 dark:text-rose-400"
+                className="mt-1.5 text-xs font-bold text-red-600 dark:text-red-400"
               >
                 {errors.companyName}
               </p>
@@ -371,7 +416,7 @@ export function ProspectForm({
           <div>
             <label
               htmlFor="lead-company-domain"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
             >
               Company Domain
             </label>
@@ -381,7 +426,7 @@ export function ProspectForm({
               value={form.companyDomain}
               onChange={(e) => updateField('companyDomain', e.target.value)}
               placeholder="e.g., linear.app"
-              aria-invalid={Boolean(errors.companyDomain)}
+              aria-invalid={Boolean(errors.companyDomain || securityAlert)}
               aria-describedby={errors.companyDomain ? 'lead-company-domain-error' : undefined}
               className={`${baseInputClasses} font-mono text-[13px] ${getFieldBorder(
                 'companyDomain'
@@ -390,7 +435,7 @@ export function ProspectForm({
             {errors.companyDomain && (
               <p
                 id="lead-company-domain-error"
-                className="mt-1.5 text-xs text-rose-600 dark:text-rose-400"
+                className="mt-1.5 text-xs font-bold text-red-600 dark:text-red-400"
               >
                 {errors.companyDomain}
               </p>
@@ -403,7 +448,7 @@ export function ProspectForm({
           <div className="lg:col-span-7">
             <label
               htmlFor="sender-value-prop"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
             >
               Sender Value Proposition
             </label>
@@ -415,14 +460,14 @@ export function ProspectForm({
               placeholder="Explain what your product solves, for whom, and one concrete outcome or proof point..."
               aria-invalid={Boolean(errors.valueProposition)}
               aria-describedby={errors.valueProposition ? 'sender-value-prop-error' : undefined}
-              className={`${baseInputClasses} resize-y min-h-[86px] ${getFieldBorder(
+              className={`${baseInputClasses} resize-y min-h-[90px] ${getFieldBorder(
                 'valueProposition'
               )}`}
             />
             {errors.valueProposition && (
               <p
                 id="sender-value-prop-error"
-                className="mt-1.5 text-xs text-rose-600 dark:text-rose-400"
+                className="mt-1.5 text-xs font-bold text-red-600 dark:text-red-400"
               >
                 {errors.valueProposition}
               </p>
@@ -433,7 +478,7 @@ export function ProspectForm({
             <div>
               <label
                 htmlFor="preferred-cta"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
               >
                 Preferred CTA
               </label>
@@ -450,7 +495,7 @@ export function ProspectForm({
               {errors.preferredCta && (
                 <p
                   id="preferred-cta-error"
-                  className="mt-1.5 text-xs text-rose-600 dark:text-rose-400"
+                  className="mt-1.5 text-xs font-bold text-red-600 dark:text-red-400"
                 >
                   {errors.preferredCta}
                 </p>
@@ -460,10 +505,20 @@ export function ProspectForm({
             <div className="flex items-center justify-end pt-1">
               <button
                 type="submit"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#131B31]"
+                disabled={isValidatingDomain}
+                className="neo-btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg disabled:opacity-65 font-display text-xs sm:text-sm font-bold uppercase tracking-[0.06em] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
               >
-                <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                <span>Run Research Pipeline</span>
+                {isValidatingDomain ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Extracting Verified Dossier...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Run Research Pipeline</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </>
+                )}
               </button>
             </div>
           </div>

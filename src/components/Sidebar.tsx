@@ -73,7 +73,12 @@ export function Sidebar({
   };
 
   const renderNavLinks = (isCollapsed: boolean) => (
-    <nav aria-label="Workspace navigation" className="flex-1 px-3 py-4 space-y-1">
+    <nav aria-label="Workspace navigation" className="flex-1 px-3 py-4 space-y-2">
+      {!isCollapsed && (
+        <p className="px-2 pb-1 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">
+          Studio Views
+        </p>
+      )}
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
         const isActive = activeView === item.id;
@@ -85,19 +90,19 @@ export function Sidebar({
             onClick={() => handleNavClick(item.id)}
             title={isCollapsed ? item.label : undefined}
             aria-current={isActive ? 'page' : undefined}
-            className={`group w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`group w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
               isCollapsed ? 'justify-center px-2' : 'justify-start'
             } ${
               isActive
-                ? 'bg-indigo-600/10 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 ring-1 ring-inset ring-indigo-600/20 dark:ring-indigo-400/25'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#131B31] hover:text-slate-900 dark:hover:text-slate-100'
+                ? 'neo-pill-yellow font-bold text-black'
+                : 'border-2 border-transparent text-neutral-800 dark:text-neutral-200 font-semibold hover:bg-white dark:hover:bg-[#1C1C1C] hover:border-black dark:hover:border-white hover:shadow-[2px_2px_0px_#000000] dark:hover:shadow-[2px_2px_0px_#FACC15]'
             }`}
           >
             <Icon
-              className={`w-4 h-4 shrink-0 transition-colors ${
+              className={`w-4 h-4 shrink-0 ${
                 isActive
-                  ? 'text-indigo-600 dark:text-indigo-400'
-                  : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+                  ? 'text-black'
+                  : 'text-neutral-700 dark:text-neutral-300 group-hover:text-black dark:group-hover:text-white'
               }`}
               aria-hidden="true"
             />
@@ -112,23 +117,23 @@ export function Sidebar({
     <>
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 border-r border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#0D1326] transition-[width] duration-200 ease-out ${
-          collapsed ? 'w-[72px]' : 'w-64'
+        className={`hidden lg:flex flex-col shrink-0 border-r-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#141414] transition-[width] duration-200 ease-out ${
+          collapsed ? 'w-[76px]' : 'w-64'
         }`}
       >
         {renderNavLinks(collapsed)}
 
-        <div className="p-3 border-t border-slate-200 dark:border-[#232F4D]">
+        <div className="p-3 border-t-2 border-black dark:border-white">
           <button
             type="button"
             onClick={onToggleCollapse}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#131B31] hover:text-slate-900 dark:hover:text-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`neo-btn-secondary w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
               collapsed ? 'justify-center px-2' : 'justify-between'
             }`}
           >
-            {!collapsed && <span className="whitespace-nowrap">Collapse Sidebar</span>}
+            {!collapsed && <span className="whitespace-nowrap">Collapse</span>}
             {collapsed ? (
               <PanelLeftOpen className="w-4 h-4 shrink-0" />
             ) : (
@@ -142,20 +147,25 @@ export function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[1px]"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="fixed inset-y-0 left-0 w-72 max-w-[85vw] flex flex-col bg-white dark:bg-[#0D1326] border-r border-slate-200 dark:border-[#232F4D] shadow-2xl">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 dark:border-[#232F4D]">
-              <span className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                SignalReach
-              </span>
+          <aside className="fixed inset-y-0 left-0 w-72 max-w-[85vw] flex flex-col bg-[#FAF9F5] dark:bg-[#141414] border-r-2 border-black dark:border-white shadow-[6px_0px_0px_#000000]">
+            <div className="h-16 px-4 flex items-center justify-between border-b-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C]">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-base font-bold text-black dark:text-white">
+                  SignalReach
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-[#2563EB] text-white border-2 border-black font-mono text-[10px] font-bold">
+                  v1.0
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={onCloseMobile}
                 aria-label="Close navigation menu"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-[#131B31] dark:text-slate-400 transition-colors"
+                className="neo-btn-secondary inline-flex items-center justify-center w-8 h-8 rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>

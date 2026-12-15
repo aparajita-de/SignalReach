@@ -13,6 +13,9 @@ import type { SenderProfile, SenderProfileDraft } from '../types/signalreach';
 interface SenderProfilesContextValue {
   profiles: SenderProfile[];
   defaultProfile: SenderProfile | null;
+  selectedProfileId: string;
+  selectedProfile: SenderProfile | null;
+  selectProfile: (profileId: string) => void;
   loading: boolean;
   mutating: boolean;
   error: string | null;
@@ -31,6 +34,7 @@ const SenderProfilesContext = createContext<SenderProfilesContextValue | undefin
 export function SenderProfilesProvider({ children }: { children: React.ReactNode }) {
   const { user, authReady } = useAuth();
   const [profiles, setProfiles] = useState<SenderProfile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +53,8 @@ export function SenderProfilesProvider({ children }: { children: React.ReactNode
     try {
       const list = await repo.seedDefaultProfileIfNeeded(activeUserId);
       setProfiles(list);
+      const nextDefault = list.find((item) => item.isDefault) ?? list[0] ?? null;
+      setSelectedProfileId(nextDefault ? nextDefault.id : '');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to load sender profiles.';
       setError(msg);
@@ -61,6 +67,10 @@ export function SenderProfilesProvider({ children }: { children: React.ReactNode
     void loadProfiles();
   }, [loadProfiles]);
 
+  const selectProfile = useCallback((profileId: string) => {
+    setSelectedProfileId(profileId);
+  }, []);
+
   const createProfile = useCallback(
     async (draft: SenderProfileDraft): Promise<SenderProfile> => {
       setMutating(true);
@@ -69,6 +79,9 @@ export function SenderProfilesProvider({ children }: { children: React.ReactNode
         const created = await repo.createProfile(activeUserId, draft);
         const refreshed = await repo.listProfiles(activeUserId);
         setProfiles(refreshed);
+        if (created.isDefault) {
+          setSelectedProfileId(created.id);
+        }
         return created;
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to create sender profile.';
@@ -89,6 +102,9 @@ export function SenderProfilesProvider({ children }: { children: React.ReactNode
         const updated = await repo.updateProfile(activeUserId, profileId, draft);
         const refreshed = await repo.listProfiles(activeUserId);
         setProfiles(refreshed);
+        if (updated.isDefault) {
+          setSelectedProfileId(updated.id);
+        }
         return updated;
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to update sender profile.';
@@ -109,6 +125,13 @@ export function SenderProfilesProvider({ children }: { children: React.ReactNode
         await repo.deleteProfile(activeUserId, profileId);
         const refreshed = await repo.listProfiles(activeUserId);
         setProfiles(refreshed);
+        setSelectedProfileId((prev) => {
+          if (prev && refreshed.some((item) => item.id === prev)) {
+            return prev;
+          }
+          const nextDef = refreshed.find((item) => item.isDefault) ?? refreshed[0];
+          return nextDef ? nextDef.id : '';
+        });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to delete sender profile.';
         setError(msg);
@@ -127,6 +150,7 @@ export function SenderProfilesProvider({ children }: { children: React.ReactNode
       try {
         const updatedList = await repo.setDefaultProfile(activeUserId, profileId);
         setProfiles(updatedList);
+        setSelectedProfileId(profileId);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to update default profile.';
         setError(msg);
@@ -143,11 +167,19 @@ export function SenderProfilesProvider({ children }: { children: React.ReactNode
     [profiles]
   );
 
+  const selectedProfile = useMemo(
+    () => profiles.find((item) => item.id === selectedProfileId) ?? defaultProfile,
+    [profiles, selectedProfileId, defaultProfile]
+  );
+
   return (
     <SenderProfilesContext.Provider
       value={{
         profiles,
         defaultProfile,
+        selectedProfileId,
+        selectedProfile,
+        selectProfile,
         loading,
         mutating,
         error,

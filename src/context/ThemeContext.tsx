@@ -8,13 +8,13 @@ interface ThemeContextValue {
   toggleTheme: () => void;
 }
 
-const STORAGE_KEY = 'signalreach-theme';
+const STORAGE_KEY = 'signalreach-theme-v2';
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 function getInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') {
-    return 'dark';
+    return 'light';
   }
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -22,9 +22,9 @@ function getInitialTheme(): ThemeMode {
       return stored;
     }
   } catch {
-    // Fallback to dark mode if localStorage is unavailable
+    // Fallback to Neo-Brutalist Light theme if localStorage is unavailable
   }
-  return 'dark';
+  return 'light';
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

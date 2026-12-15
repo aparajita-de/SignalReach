@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
@@ -18,6 +18,7 @@ import { BulkCsvQueuePage } from './pages/BulkCsvQueuePage';
 import { PromptEvalsPage } from './pages/PromptEvalsPage';
 import { ResearchWorkspacePage } from './pages/ResearchWorkspacePage';
 import { SenderProfilesPage } from './pages/SenderProfilesPage';
+import { fetchCacheMetrics, fetchUsageMetrics } from './services/apiClient';
 import type { BenchmarkMetrics, NavViewId } from './types/signalreach';
 
 const INITIAL_METRICS: BenchmarkMetrics = {
@@ -33,28 +34,59 @@ function AppShell() {
   const [activeView, setActiveView] = useState<NavViewId>('research-workspace');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [metrics, setMetrics] = useState<BenchmarkMetrics>(INITIAL_METRICS);
+
+  const refreshMetrics = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const [cacheStats, usageStats] = await Promise.all([
+        fetchCacheMetrics(signal),
+        fetchUsageMetrics(signal),
+      ]);
+
+      setMetrics((prev) => ({
+        ...prev,
+        totalRuns: Math.max(cacheStats.totalRequests, usageStats.totalCalls),
+        cacheHitRate: cacheStats.cacheHitRatePct,
+        avgLatencySeconds:
+          usageStats.avgDurationMs > 0
+            ? Number((usageStats.avgDurationMs / 1000).toFixed(1))
+            : prev.avgLatencySeconds,
+        avgCostUsd: usageStats.avgCostPerLeadUsd,
+        totalTokensUsed: usageStats.totalTokens,
+        lastUpdatedAt: new Date().toISOString(),
+      }));
+    } catch (error) {
+      if ((error as { name?: string })?.name === 'AbortError') return;
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshMetrics(controller.signal);
+    return () => controller.abort();
+  }, [refreshMetrics]);
 
   const renderActivePage = () => {
     switch (activeView) {
       case 'research-workspace':
-        return <ResearchWorkspacePage />;
+        return <ResearchWorkspacePage onRefreshMetrics={() => refreshMetrics()} />;
       case 'bulk-csv-queue':
         return <BulkCsvQueuePage />;
       case 'sender-profiles':
         return <SenderProfilesPage />;
       case 'analytics-costs':
-        return <AnalyticsCostsPage metrics={INITIAL_METRICS} />;
+        return <AnalyticsCostsPage metrics={metrics} />;
       case 'prompt-evals':
         return <PromptEvalsPage />;
       default:
-        return <ResearchWorkspacePage />;
+        return <ResearchWorkspacePage onRefreshMetrics={() => refreshMetrics()} />;
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0B1020] text-slate-900 dark:text-slate-100 transition-colors duration-150">
+    <div className="min-h-screen flex flex-col neo-grid-canvas text-black dark:text-white transition-colors duration-150">
       <Header
-        metrics={INITIAL_METRICS}
+        metrics={metrics}
         onOpenMobileNav={() => setMobileNavOpen(true)}
       />
 

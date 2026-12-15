@@ -58,21 +58,21 @@ export function AuthModal() {
       aria-labelledby="auth-modal-title"
     >
       <div
-        className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/65 backdrop-blur-[1px]"
         onClick={() => !isSigningIn && closeAuthModal()}
         aria-hidden="true"
       />
 
-      <div className="relative w-full max-w-md rounded-xl border border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#131B31] shadow-2xl shadow-slate-950/25 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#232F4D] flex items-center justify-between gap-3">
+      <div className="relative w-full max-w-md neo-card overflow-hidden">
+        <div className="px-6 py-4 border-b-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#111111] flex items-center justify-between gap-3">
           <div>
             <h2
               id="auth-modal-title"
-              className="text-base font-bold text-slate-900 dark:text-slate-100"
+              className="font-display text-sm font-bold uppercase tracking-[0.08em] text-black dark:text-white"
             >
-              Sign in to SignalReach
+              Sign In To SignalReach
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-neutral-600 dark:text-neutral-400">
               Sync sender profiles across sessions or explore locally.
             </p>
           </div>
@@ -81,7 +81,7 @@ export function AuthModal() {
             onClick={closeAuthModal}
             disabled={isSigningIn}
             aria-label="Close sign in dialog"
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192340] transition-colors disabled:opacity-50"
+            className="neo-btn-secondary inline-flex items-center justify-center w-8 h-8 rounded-lg disabled:opacity-50"
           >
             <X className="w-4 h-4" />
           </button>
@@ -91,7 +91,7 @@ export function AuthModal() {
           {authError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3.5 py-3 text-xs text-rose-800 dark:text-rose-300"
+              className="flex items-start gap-2.5 rounded-lg border-2 border-black bg-[#FEE2E2] dark:bg-red-950/80 dark:border-red-400 px-3.5 py-3 text-xs font-medium text-red-950 dark:text-red-200 shadow-[3px_3px_0px_#000000]"
             >
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               <span className="leading-relaxed">{authError}</span>
@@ -104,7 +104,7 @@ export function AuthModal() {
               type="button"
               onClick={handleGoogleClick}
               disabled={isSigningIn || !isFirebaseAvailable}
-              className="w-full inline-flex items-center justify-center gap-3 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="neo-btn-primary w-full inline-flex items-center justify-center gap-3 px-4 py-2.5 rounded-lg disabled:opacity-60 text-sm font-bold uppercase tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
             >
               {isSigningIn ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -119,16 +119,18 @@ export function AuthModal() {
               <span>{isSigningIn ? 'Signing in...' : 'Continue with Google'}</span>
             </button>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <Cloud className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs text-neutral-700 dark:text-neutral-300">
+              <Cloud className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#34D399] shrink-0" aria-hidden="true" />
               <span>Persists sender profiles privately in Firestore.</span>
             </div>
           </div>
 
           <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-slate-200 dark:border-[#232F4D]" />
-            <span className="shrink-0 px-3 text-xs text-slate-400 dark:text-slate-500">or</span>
-            <div className="flex-grow border-t border-slate-200 dark:border-[#232F4D]" />
+            <div className="flex-grow border-t-2 border-black/15 dark:border-white/20" />
+            <span className="shrink-0 px-3 font-mono text-[11px] font-bold uppercase text-neutral-500 dark:text-neutral-400">
+              or
+            </span>
+            <div className="flex-grow border-t-2 border-black/15 dark:border-white/20" />
           </div>
 
           {/* Local Demo User Option */}
@@ -137,13 +139,13 @@ export function AuthModal() {
               type="button"
               onClick={handleDemoClick}
               disabled={isSigningIn}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 dark:border-[#232F4D] bg-slate-50 dark:bg-[#0B1020] hover:bg-slate-100 dark:hover:bg-[#192340] text-sm font-semibold text-slate-800 dark:text-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="neo-btn-secondary w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold uppercase tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
             >
               <span>Continue as Demo User</span>
             </button>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <HardDrive className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs text-neutral-700 dark:text-neutral-300">
+              <HardDrive className="w-3.5 h-3.5 text-black dark:text-[#FACC15] shrink-0" aria-hidden="true" />
               <span>Instant local testing stored in browser localStorage.</span>
             </div>
           </div>

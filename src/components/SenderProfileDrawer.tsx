@@ -135,12 +135,10 @@ export function SenderProfileDrawer({
   };
 
   const baseInput =
-    'w-full rounded-lg border bg-slate-50/70 dark:bg-[#0B1020] px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 dark:focus:border-indigo-400';
+    'w-full rounded-lg border-2 bg-[#FAF9F5] dark:bg-[#111111] px-3.5 py-2.5 text-sm font-medium text-black dark:text-white placeholder:text-neutral-500 transition-colors focus:outline-none focus:bg-white dark:focus:bg-[#161616] focus:ring-2 focus:ring-[#2563EB]';
 
   const borderFor = (key: keyof SenderProfileDraft) =>
-    errors[key]
-      ? 'border-rose-500 dark:border-rose-500/80'
-      : 'border-slate-200 dark:border-[#232F4D] hover:border-slate-300 dark:hover:border-slate-600';
+    errors[key] ? 'border-red-600 dark:border-red-400' : 'border-black dark:border-white/85';
 
   return (
     <div
@@ -150,21 +148,21 @@ export function SenderProfileDrawer({
       aria-labelledby="profile-drawer-title"
     >
       <div
-        className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/65 backdrop-blur-[1px]"
         onClick={() => !submitting && onClose()}
         aria-hidden="true"
       />
 
-      <div className="relative w-full max-w-lg h-full flex flex-col bg-white dark:bg-[#131B31] border-l border-slate-200 dark:border-[#232F4D] shadow-2xl">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#232F4D] flex items-center justify-between gap-3 shrink-0">
+      <div className="relative w-full max-w-lg h-full flex flex-col bg-white dark:bg-[#1C1C1C] border-l-2 border-black dark:border-white shadow-[-6px_0px_0px_#000000]">
+        <div className="px-6 py-4 border-b-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#141414] flex items-center justify-between gap-3 shrink-0">
           <div>
             <h2
               id="profile-drawer-title"
-              className="text-base font-bold text-slate-900 dark:text-slate-100"
+              className="font-display text-sm sm:text-base font-bold uppercase tracking-[0.08em] text-black dark:text-white"
             >
               {editingProfile ? 'Edit Sender Profile' : 'New Sender Profile'}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs font-medium text-neutral-600 dark:text-neutral-400">
               Define reusable positioning, social proof, and default CTA for your outreach runs.
             </p>
           </div>
@@ -173,7 +171,7 @@ export function SenderProfileDrawer({
             onClick={onClose}
             disabled={submitting}
             aria-label="Close drawer"
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192340] transition-colors disabled:opacity-50"
+            className="neo-btn-secondary inline-flex items-center justify-center w-8 h-8 rounded-lg disabled:opacity-50"
           >
             <X className="w-4 h-4" />
           </button>
@@ -184,7 +182,7 @@ export function SenderProfileDrawer({
             <div>
               <label
                 htmlFor="profile-name"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
               >
                 Profile Name
               </label>
@@ -198,7 +196,7 @@ export function SenderProfileDrawer({
                 className={`${baseInput} ${borderFor('profileName')}`}
               />
               {errors.profileName && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
                   {errors.profileName}
                 </p>
               )}
@@ -208,7 +206,7 @@ export function SenderProfileDrawer({
               <div>
                 <label
                   htmlFor="profile-company"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
                 >
                   Company Name
                 </label>
@@ -222,7 +220,7 @@ export function SenderProfileDrawer({
                   className={`${baseInput} ${borderFor('companyName')}`}
                 />
                 {errors.companyName && (
-                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                  <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
                     {errors.companyName}
                   </p>
                 )}
@@ -231,7 +229,7 @@ export function SenderProfileDrawer({
               <div>
                 <label
                   htmlFor="profile-persona"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
                 >
                   Target Persona
                 </label>
@@ -245,7 +243,7 @@ export function SenderProfileDrawer({
                   className={`${baseInput} ${borderFor('targetPersona')}`}
                 />
                 {errors.targetPersona && (
-                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                  <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
                     {errors.targetPersona}
                   </p>
                 )}
@@ -256,11 +254,11 @@ export function SenderProfileDrawer({
               <div className="flex items-center justify-between mb-1.5">
                 <label
                   htmlFor="profile-value-prop"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white"
                 >
                   Value Proposition
                 </label>
-                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                <span className="text-[11px] font-mono font-bold tabular-nums text-neutral-500 dark:text-neutral-400">
                   {draft.valueProposition.length}/{PROFILE_CONSTRAINTS.valuePropositionMaxLength}
                 </span>
               </div>
@@ -274,7 +272,7 @@ export function SenderProfileDrawer({
                 className={`${baseInput} resize-y min-h-[104px] ${borderFor('valueProposition')}`}
               />
               {errors.valueProposition && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
                   {errors.valueProposition}
                 </p>
               )}
@@ -284,11 +282,11 @@ export function SenderProfileDrawer({
               <div className="flex items-center justify-between mb-1.5">
                 <label
                   htmlFor="profile-proof"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white"
                 >
                   Case Study / Social Proof
                 </label>
-                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                <span className="text-[11px] font-mono font-bold tabular-nums text-neutral-500 dark:text-neutral-400">
                   {draft.caseStudyProof.length}/{PROFILE_CONSTRAINTS.caseStudyProofMaxLength}
                 </span>
               </div>
@@ -302,7 +300,7 @@ export function SenderProfileDrawer({
                 className={`${baseInput} resize-y min-h-[84px] ${borderFor('caseStudyProof')}`}
               />
               {errors.caseStudyProof && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
                   {errors.caseStudyProof}
                 </p>
               )}
@@ -311,7 +309,7 @@ export function SenderProfileDrawer({
             <div>
               <label
                 htmlFor="profile-cta"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                className="block font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white mb-1.5"
               >
                 Default CTA
               </label>
@@ -325,25 +323,25 @@ export function SenderProfileDrawer({
                 className={`${baseInput} ${borderFor('defaultCta')}`}
               />
               {errors.defaultCta && (
-                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
                   {errors.defaultCta}
                 </p>
               )}
             </div>
 
             <div className="pt-2">
-              <label className="flex items-start gap-3 cursor-pointer select-none">
+              <label className="flex items-start gap-3 rounded-lg border-2 border-black dark:border-white/80 bg-[#FAF9F5] dark:bg-[#111111] p-3.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={draft.isDefault}
                   onChange={(e) => updateField('isDefault', e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-[#2B3A61] text-indigo-600 focus:ring-indigo-500 bg-white dark:bg-[#0B1020]"
+                  className="mt-0.5 h-4 w-4 rounded border-2 border-black accent-[#2563EB]"
                 />
                 <span>
-                  <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  <span className="block font-display text-xs font-bold uppercase tracking-wide text-black dark:text-white">
                     Set as Default Profile
                   </span>
-                  <span className="block text-xs text-slate-500 dark:text-slate-400">
+                  <span className="block mt-0.5 text-xs font-medium text-neutral-600 dark:text-neutral-400">
                     Automatically pre-fills Value Proposition and Preferred CTA in the Research
                     Workspace.
                   </span>
@@ -352,19 +350,19 @@ export function SenderProfileDrawer({
             </div>
           </div>
 
-          <div className="px-6 py-4 border-t border-slate-200 dark:border-[#232F4D] bg-slate-50/70 dark:bg-[#0D1326] flex items-center justify-end gap-2.5 shrink-0">
+          <div className="px-6 py-4 border-t-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#141414] flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="px-4 py-2 rounded-lg border border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#131B31] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192340] transition-colors disabled:opacity-50"
+              className="neo-btn-secondary px-4 py-2 rounded-lg font-display text-xs font-bold uppercase tracking-wide disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-xs font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="neo-btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg disabled:opacity-60 font-display text-xs font-bold uppercase tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
             >
               {submitting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />

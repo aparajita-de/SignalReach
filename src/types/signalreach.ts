@@ -143,6 +143,134 @@ export interface BenchmarkMetrics {
   lastUpdatedAt?: string;
 }
 
+export interface CacheMetrics {
+  totalRequests: number;
+  cacheHits: number;
+  cacheMisses: number;
+  cacheHitRatePct: number;
+}
+
+export interface CrawlPageSummary {
+  url: string;
+  path: string;
+  charCount: number;
+  preview: string;
+  content: string;
+}
+
+export interface CrawlData {
+  domain: string;
+  cacheHit: boolean;
+  cachedAt: string;
+  sourceUrls: string[];
+  pageSummaries: CrawlPageSummary[];
+  durationMs: number;
+  correlationId?: string;
+  idempotentReplay?: boolean;
+}
+
+export type Stage1SignalType =
+  | 'hiring'
+  | 'product_launch'
+  | 'positioning'
+  | 'pricing'
+  | 'expansion'
+  | 'news';
+
+export interface Stage1Signal {
+  title: string;
+  detail: string;
+  signalType: Stage1SignalType;
+  sourceUrl: string;
+}
+
+export interface Stage1Dossier {
+  companySummary: string;
+  signals: Stage1Signal[];
+  inferredPainPoints: string[];
+  techStack: string[];
+  confidenceScore: number;
+}
+
+export interface Stage1TokenUsage {
+  model: string;
+  promptVersion: string;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  ledgerEntryId: string;
+}
+
+export interface DossierRunResult {
+  leadId: string;
+  domain: string;
+  cacheHit: boolean;
+  cachedAt: string;
+  crawlDurationMs: number;
+  llmDurationMs: number;
+  tokenUsage: Stage1TokenUsage;
+  dossier: Stage1Dossier;
+  sourceUrls: string[];
+  pageSummaries: CrawlPageSummary[];
+  droppedUngroundedSignals?: number;
+  correlationId?: string;
+}
+
+export interface UsageMetricsSummary {
+  totalCalls: number;
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  uniqueLeads: number;
+  avgCostPerLeadUsd: number;
+  avgDurationMs: number;
+  byStage: Record<
+    string,
+    {
+      calls: number;
+      tokens: number;
+      costUsd: number;
+    }
+  >;
+}
+
+export type EmailVariantType = 'trigger_based' | 'problem_focused' | 'ultra_short';
+
+export type EmailTone = 'Direct' | 'Consultative' | 'Executive' | 'Warm';
+
+export interface Stage2EmailDraft {
+  id: string;
+  variantType: EmailVariantType;
+  subjectLine: string;
+  body: string;
+  citedUrls: string[];
+  wordCount: number;
+  tone: EmailTone;
+  promptVersion: string;
+  focusSignal?: string;
+  createdAt: string;
+}
+
+export interface Stage2TokenUsage {
+  model: string;
+  promptVersion: string;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  ledgerEntryId: string;
+}
+
+export interface DraftsRunResult {
+  leadId: string;
+  drafts: Stage2EmailDraft[];
+  tokenUsage: Stage2TokenUsage;
+  durationMs: number;
+  correlationId?: string;
+}
+
 export type ToastVariant = 'info' | 'success' | 'warning';
 
 export interface ToastMessage {

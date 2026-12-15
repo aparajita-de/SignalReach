@@ -15,7 +15,8 @@ export function BulkCsvQueuePage() {
   const handleUploadAction = () => {
     showToast({
       title: 'Bulk CSV ingestion not yet connected',
-      description: 'CSV parsing, domain deduplication, and queue execution will be wired in an upcoming phase.',
+      description:
+        'CSV parsing, domain deduplication, and queue execution will be wired in an upcoming phase.',
       variant: 'info',
     });
   };
@@ -43,10 +44,10 @@ export function BulkCsvQueuePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-black dark:text-white">
             Bulk CSV Queue
           </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-sm font-medium text-neutral-700 dark:text-neutral-300">
             Upload prospect lists to run parallel research dossiers with domain-level caching and QA
             gating.
           </p>
@@ -55,23 +56,23 @@ export function BulkCsvQueuePage() {
         <button
           type="button"
           onClick={handleDownloadTemplate}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#131B31] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192340] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="neo-btn-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-lg font-display text-xs font-bold uppercase tracking-wide whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
         >
-          <Download className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+          <Download className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#FACC15]" aria-hidden="true" />
           <span>Download CSV Template</span>
         </button>
       </div>
 
-      {/* Upload Dropzone Placeholder */}
-      <section className="rounded-xl border border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#131B31] p-6">
-        <div className="rounded-lg border border-dashed border-slate-300 dark:border-[#2B3A61] bg-slate-50/70 dark:bg-[#0B1020]/60 px-6 py-10 text-center">
-          <div className="mx-auto w-11 h-11 rounded-lg bg-indigo-50 dark:bg-indigo-500/12 border border-indigo-200/70 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+      {/* Upload Dropzone */}
+      <section className="neo-card p-6">
+        <div className="rounded-xl border-2 border-dashed border-black dark:border-white/80 bg-[#FAF9F5] dark:bg-[#111111] px-6 py-10 text-center">
+          <div className="mx-auto w-12 h-12 rounded-xl bg-[#FACC15] border-2 border-black shadow-[3px_3px_0px_#000000] flex items-center justify-center text-black">
             <Upload className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h2 className="mt-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="mt-4 font-display text-base font-bold uppercase tracking-wide text-black dark:text-white">
             Drop a prospect CSV file or browse to queue a batch
           </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+          <p className="mt-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
             Domain research will be automatically cached across prospects sharing the same company
             domain to minimize token cost and latency.
           </p>
@@ -79,7 +80,7 @@ export function BulkCsvQueuePage() {
             <button
               type="button"
               onClick={handleUploadAction}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="neo-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-display text-xs font-bold uppercase tracking-wide whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
             >
               <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
               <span>Select CSV File</span>
@@ -90,31 +91,39 @@ export function BulkCsvQueuePage() {
 
       {/* Schema & Empty Queue Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <section className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#131B31]">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-[#232F4D]">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-5 neo-card overflow-hidden">
+          <div className="px-5 py-4 border-b-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#141414]">
+            <h2 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-black dark:text-white">
               Expected CSV Schema
             </h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#232F4D] text-slate-500 dark:text-slate-400">
-                  <th className="py-2.5 px-5 font-medium">Column</th>
-                  <th className="py-2.5 px-3 font-medium">Requirement</th>
-                  <th className="py-2.5 px-5 font-medium">Example</th>
+                <tr className="border-b-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] font-display text-[11px] uppercase tracking-wider text-black dark:text-white">
+                  <th className="py-2.5 px-5 font-bold">Column</th>
+                  <th className="py-2.5 px-3 font-bold">Status</th>
+                  <th className="py-2.5 px-5 font-bold">Example</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-[#232F4D]">
+              <tbody className="divide-y-2 divide-black/10 dark:divide-white/15">
                 {EXPECTED_COLUMNS.map((col) => (
                   <tr key={col.name}>
-                    <td className="py-2.5 px-5 font-mono text-indigo-700 dark:text-indigo-300">
+                    <td className="py-2.5 px-5 font-mono font-bold text-[#2563EB] dark:text-[#FACC15]">
                       {col.name}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">
-                      {col.required ? 'Required' : 'Optional'}
+                    <td className="py-2.5 px-3">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md border-2 border-black text-[10px] font-bold uppercase ${
+                          col.required
+                            ? 'bg-[#FACC15] text-black'
+                            : 'bg-white text-black'
+                        }`}
+                      >
+                        {col.required ? 'Required' : 'Optional'}
+                      </span>
                     </td>
-                    <td className="py-2.5 px-5 text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
+                    <td className="py-2.5 px-5 font-medium text-neutral-700 dark:text-neutral-300 truncate max-w-[160px]">
                       {col.example}
                     </td>
                   </tr>
@@ -124,20 +133,20 @@ export function BulkCsvQueuePage() {
           </div>
         </section>
 
-        <section className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-[#232F4D] bg-white dark:bg-[#131B31] flex flex-col">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-[#232F4D] flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-7 neo-card overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#141414] flex items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-black dark:text-white">
               Active Batch Queue
             </h2>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              0 queued · 0 completed
+            <span className="px-2.5 py-0.5 rounded-full border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] text-[11px] font-mono font-bold tabular-nums text-black dark:text-white">
+              0 QUEUED · 0 COMPLETED
             </span>
           </div>
           <div className="flex-1 p-8 flex flex-col items-center justify-center text-center">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <p className="font-display text-sm font-bold uppercase tracking-wide text-black dark:text-white">
               No batch jobs running
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed">
+            <p className="mt-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-400 max-w-sm leading-relaxed">
               Queued leads, domain cache hits, QA gate pass results, and CSV export status will
               stream into this table once bulk processing is connected.
             </p>

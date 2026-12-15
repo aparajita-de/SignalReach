@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "usg_e4071efa-ea3",
+      "leadId": "lead_155c571f-6a1",
+      "stage": "stage1_dossier",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 5393,
+      "completionTokens": 514,
+      "estimatedCostUsd": 0.001117,
+      "durationMs": 3009,
+      "createdAt": "2026-12-15T08:17:21.572Z"
+    },
+    {
+      "id": "usg_d8f00722-c8a",
+      "leadId": "lead_4a1afe86-113",
+      "stage": "stage1_dossier",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 5393,
+      "completionTokens": 626,
+      "estimatedCostUsd": 0.001185,
+      "durationMs": 2805,
+      "createdAt": "2026-12-15T08:39:14.406Z"
+    },
+    {
+      "id": "usg_f6a161bf-39e",
+      "leadId": "lead_4a1afe86-113",
+      "stage": "stage2_drafting",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 1245,
+      "completionTokens": 369,
+      "estimatedCostUsd": 0.000408,
+      "durationMs": 1508,
+      "createdAt": "2026-12-15T08:39:15.921Z"
+    }
+  ]
+}

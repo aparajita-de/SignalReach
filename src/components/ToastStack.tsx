@@ -6,24 +6,20 @@ const variantStyles: Record<
   ToastVariant,
   {
     icon: typeof Info;
-    iconClass: string;
-    borderClass: string;
+    badgeClass: string;
   }
 > = {
   success: {
     icon: CheckCircle2,
-    iconClass: 'text-emerald-600 dark:text-emerald-400',
-    borderClass: 'border-emerald-200 dark:border-emerald-500/30',
+    badgeClass: 'bg-[#34D399] text-black border-2 border-black',
   },
   info: {
     icon: Info,
-    iconClass: 'text-indigo-600 dark:text-indigo-400',
-    borderClass: 'border-indigo-200 dark:border-indigo-500/30',
+    badgeClass: 'bg-[#2563EB] text-white border-2 border-black',
   },
   warning: {
     icon: AlertCircle,
-    iconClass: 'text-amber-600 dark:text-amber-400',
-    borderClass: 'border-amber-200 dark:border-amber-500/30',
+    badgeClass: 'bg-[#FACC15] text-black border-2 border-black',
   },
 };
 
@@ -38,7 +34,7 @@ export function ToastStack() {
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 w-full max-w-sm pointer-events-none px-4 sm:px-0"
+      className="fixed bottom-5 right-5 z-50 flex flex-col gap-3 w-full max-w-sm pointer-events-none px-4 sm:px-0"
     >
       {toasts.map((toast) => {
         const style = variantStyles[toast.variant];
@@ -48,15 +44,20 @@ export function ToastStack() {
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-white dark:bg-[#131B31] px-4 py-3.5 shadow-lg shadow-slate-900/10 dark:shadow-black/40 transition-all duration-200 ${style.borderClass}`}
+            className="pointer-events-auto neo-card flex items-start gap-3 px-4 py-3.5 transition-all duration-200"
           >
-            <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${style.iconClass}`} aria-hidden="true" />
+            <div
+              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${style.badgeClass}`}
+              aria-hidden="true"
+            >
+              <Icon className="w-4 h-4" />
+            </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+              <p className="font-display text-sm font-bold text-black dark:text-white leading-snug">
                 {toast.title}
               </p>
               {toast.description && (
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
                   {toast.description}
                 </p>
               )}
@@ -65,7 +66,7 @@ export function ToastStack() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="p-1 -m-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="p-1 -m-1 rounded-md text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
             >
               <X className="w-4 h-4" />
             </button>
