@@ -238,7 +238,9 @@ export interface UsageMetricsSummary {
 
 export type EmailVariantType = 'trigger_based' | 'problem_focused' | 'ultra_short';
 
-export type EmailTone = 'Direct' | 'Consultative' | 'Executive' | 'Warm';
+export type EmailTone = 'Direct' | 'Consultative' | 'Casual' | 'Executive' | 'Warm';
+
+export type EmailLengthMode = 'short' | 'standard';
 
 export interface Stage2EmailDraft {
   id: string;
@@ -248,6 +250,7 @@ export interface Stage2EmailDraft {
   citedUrls: string[];
   wordCount: number;
   tone: EmailTone;
+  lengthMode?: EmailLengthMode;
   promptVersion: string;
   focusSignal?: string;
   qualityScore?: number;
@@ -280,6 +283,7 @@ export interface DraftsRunResult {
     qaDurationMs: number;
   };
   durationMs: number;
+  regeneratedFromCache?: boolean;
   correlationId?: string;
 }
 
@@ -330,6 +334,8 @@ export interface PersistedLeadResponse {
   role: string;
   companyName: string;
   domain: string;
+  senderValueProp?: string;
+  senderCta?: string;
   cacheHit: boolean;
   cachedAt: string;
   crawlDurationMs: number;
@@ -350,6 +356,20 @@ export interface PersistedLeadResponse {
   pageSummaries: CrawlPageSummary[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface LeadHistorySummary {
+  id: string;
+  fullName: string;
+  role: string;
+  companyName: string;
+  companyDomain: string;
+  status: 'ready' | 'dossier_only';
+  cacheHit: boolean;
+  latencyMs: number;
+  confidenceScore: number;
+  avgQualityScore: number | null;
+  createdAt: string;
 }
 
 export type ToastVariant = 'info' | 'success' | 'warning';

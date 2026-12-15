@@ -16,7 +16,9 @@ import { domainCacheService } from './server/services/domainCache.ts';
 import { extractResearchDossier } from './server/services/dossierExtractor.ts';
 import {
   ALLOWED_EMAIL_TONES,
+  ALLOWED_LENGTH_MODES,
   draftEmailVariants,
+  type EmailLengthMode,
   type EmailTone,
 } from './server/services/emailDrafter.ts';
 import { GeminiConfigError } from './server/services/geminiClient.ts';
@@ -419,6 +421,12 @@ async function createApp() {
         draftDurationMs: totalDurationMs,
         senderValueProp,
         senderCta,
+        qaSummary: {
+          passedCount,
+          repairedCount,
+          qaCostUsd,
+          qaDurationMs,
+        },
       });
 
       res.status(200).json({
@@ -675,6 +683,201 @@ async function createApp() {
     });
   });
 
+  // Recent Leads History List (sorted newest first)
+  apiRouter.get('/leads', (_req: Request, res: Response) => {
+    const leads = leadsStoreService.listLeadSummaries();
+    res.status(200).json({
+      leads,
+      total: leads.length,
+    });
+  });
+
+  // Zero-Scrape Regeneration Endpoint (Stage 2 Drafting + Stage 3 QA only, 0 scrapes, 0 Stage 1)
+  apiRouter.post('/leads/:leadId/regenerate', async (req: Request, res: Response) => {
+    const leadId = typeof req.params.leadId === 'string' ? req.params.leadId.trim() : '';
+    if (!/^lead_[a-zA-Z0-9-]{4,60}$/.test(leadId)) {
+      res.status(400).json({
+        valid: false,
+        error: 'Invalid leadId format.',
+        code: 'INVALID_LEAD_ID',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+
+    const rawTone = typeof req.body?.tone === 'string' ? req.body.tone.trim() : 'Direct';
+    if (!ALLOWED_EMAIL_TONES.includes(rawTone as EmailTone)) {
+      res.status(400).json({
+        valid: false,
+        error: 'tone must be one of Direct, Consultative, or Casual.',
+        code: 'INVALID_TONE',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+    const tone = rawTone as EmailTone;
+
+    const rawLengthMode =
+      typeof req.body?.lengthMode === 'string' ? req.body.lengthMode.trim().toLowerCase() : 'standard';
+    if (!ALLOWED_LENGTH_MODES.includes(rawLengthMode as EmailLengthMode)) {
+      res.status(400).json({
+        valid: false,
+        error: 'lengthMode must be either "short" or "standard".',
+        code: 'INVALID_LENGTH_MODE',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+    const lengthMode = rawLengthMode as EmailLengthMode;
+
+    let focusSignal: string | undefined;
+    if (typeof req.body?.focusSignal === 'string') {
+      const cleaned = req.body.focusSignal.trim().slice(0, 400);
+      if (cleaned.length > 0) {
+        focusSignal = cleaned;
+      }
+    }
+
+    const lead = leadsStoreService.getLead(leadId);
+    if (!lead) {
+      res.status(404).json({
+        valid: false,
+        error: `Lead "${leadId}" not found in persisted store.`,
+        code: 'LEAD_NOT_FOUND',
+        correlationId: req.correlationId,
+      });
+      return;
+    }
+
+    const bodyValueProp =
+      typeof req.body?.senderValueProp === 'string'
+        ? req.body.senderValueProp.trim().slice(0, 2000)
+        : '';
+    const bodyCta =
+      typeof req.body?.senderCta === 'string' ? req.body.senderCta.trim().slice(0, 300) : '';
+
+    const senderValueProp =
+      bodyValueProp.length >= 10
+        ? bodyValueProp
+        : lead.senderValueProp && lead.senderValueProp.trim().length >= 10
+        ? lead.senderValueProp.trim()
+        : 'We help high-velocity enterprise teams eliminate operational bottlenecks and ship faster with verified automation.';
+    const senderCta =
+      bodyCta ||
+      (lead.senderCta && lead.senderCta.trim()) ||
+      'Open to a 10-minute walkthrough next week?';
+
+    try {
+      const regenStartedAt = Date.now();
+      const draftResult = await draftEmailVariants({
+        leadId: lead.leadId,
+        fullName: lead.fullName,
+        role: lead.role,
+        companyName: lead.companyName,
+        senderValueProp,
+        senderCta,
+        dossier: lead.dossier,
+        validSourceUrls: lead.sourceUrls,
+        tone,
+        focusSignal,
+        lengthMode,
+        ledgerStage: 'stage2_regenerate',
+      });
+
+      // Stage 3 Quality Gate & Self-Healing Repair Loop (parallel across all 3 variants)
+      const qaStartedAt = Date.now();
+      const verifiedResults = await Promise.all(
+        draftResult.drafts.map((draft) =>
+          verifyAndRepairDraft({
+            leadId: lead.leadId,
+            draft,
+            dossier: lead.dossier,
+            senderValueProp,
+            senderCta,
+            validSourceUrls: lead.sourceUrls,
+          })
+        )
+      );
+      const qaDurationMs = Date.now() - qaStartedAt;
+      const totalDurationMs = Date.now() - regenStartedAt;
+
+      const finalDrafts = verifiedResults.map((r) => r.draft);
+      const passedCount = verifiedResults.filter((r) => r.passed).length;
+      const repairedCount = verifiedResults.filter((r) => r.wasRepaired).length;
+      const qaCostUsd = Number(
+        verifiedResults.reduce((acc, r) => acc + r.totalQaCostUsd, 0).toFixed(6)
+      );
+
+      leadsStoreService.updateLeadDrafts(lead.leadId, {
+        drafts: finalDrafts,
+        draftTokenUsage: draftResult.tokenUsage,
+        draftDurationMs: totalDurationMs,
+        senderValueProp,
+        senderCta,
+        qaSummary: {
+          passedCount,
+          repairedCount,
+          qaCostUsd,
+          qaDurationMs,
+        },
+      });
+
+      res.status(200).json({
+        leadId: lead.leadId,
+        drafts: finalDrafts,
+        tokenUsage: draftResult.tokenUsage,
+        qaSummary: {
+          passedCount,
+          repairedCount,
+          qaCostUsd,
+          qaDurationMs,
+        },
+        durationMs: totalDurationMs,
+        regeneratedFromCache: true,
+      });
+    } catch (error) {
+      if (error instanceof GeminiConfigError) {
+        res.status(error.statusCode).json({
+          valid: false,
+          error: error.message,
+          code: error.code,
+          correlationId: req.correlationId,
+        });
+        return;
+      }
+
+      const rawMsg = error instanceof Error ? error.message : String(error);
+      if (rawMsg.includes('API_KEY_INVALID') || rawMsg.includes('PERMISSION_DENIED')) {
+        res.status(502).json({
+          valid: false,
+          error:
+            'Gemini API authentication failed. Please check GEMINI_API_KEY in Settings > Secrets.',
+          code: 'GEMINI_AUTH_ERROR',
+          correlationId: req.correlationId,
+        });
+        return;
+      }
+
+      if (rawMsg.includes('RESOURCE_EXHAUSTED') || rawMsg.includes('429')) {
+        res.status(429).json({
+          valid: false,
+          error:
+            'Gemini API quota limit reached. Please retry shortly or check quota in Settings > Secrets.',
+          code: 'GEMINI_QUOTA_EXCEEDED',
+          correlationId: req.correlationId,
+        });
+        return;
+      }
+
+      res.status(500).json({
+        valid: false,
+        error: `Zero-scrape regeneration failed: ${rawMsg}`,
+        code: 'REGENERATE_FAILED',
+        correlationId: req.correlationId,
+      });
+    }
+  });
+
   // Persisted Lead Record Endpoint (Dossier + QA-Verified Drafts + Usage Telemetry)
   apiRouter.get('/leads/:leadId', (req: Request, res: Response) => {
     const leadId = typeof req.params.leadId === 'string' ? req.params.leadId.trim() : '';
@@ -707,6 +910,8 @@ async function createApp() {
       role: lead.role,
       companyName: lead.companyName,
       domain: lead.companyDomain,
+      senderValueProp: lead.senderValueProp,
+      senderCta: lead.senderCta,
       cacheHit: lead.cacheHit,
       cachedAt: lead.cachedAt,
       crawlDurationMs: lead.crawlDurationMs,

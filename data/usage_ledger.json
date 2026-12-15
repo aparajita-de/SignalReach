@@ -180,6 +180,102 @@
       "estimatedCostUsd": 0.000099,
       "durationMs": 1265,
       "createdAt": "2026-12-15T08:54:08.759Z"
+    },
+    {
+      "id": "usg_5e87807b-4a2",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage2_regenerate",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 1217,
+      "completionTokens": 421,
+      "estimatedCostUsd": 0.000435,
+      "durationMs": 2233,
+      "createdAt": "2026-12-15T09:01:41.897Z"
+    },
+    {
+      "id": "usg_d685857b-60b",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage3_qa",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 451,
+      "completionTokens": 58,
+      "estimatedCostUsd": 0.000102,
+      "durationMs": 1364,
+      "createdAt": "2026-12-15T09:01:43.263Z"
+    },
+    {
+      "id": "usg_f2ec61f2-f2d",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage3_qa",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 446,
+      "completionTokens": 80,
+      "estimatedCostUsd": 0.000115,
+      "durationMs": 1434,
+      "createdAt": "2026-12-15T09:01:43.333Z"
+    },
+    {
+      "id": "usg_5e4e8196-56f",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage3_qa",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 436,
+      "completionTokens": 71,
+      "estimatedCostUsd": 0.000108,
+      "durationMs": 2396,
+      "createdAt": "2026-12-15T09:01:44.295Z"
+    },
+    {
+      "id": "usg_48b0df87-9e2",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage3_repair",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 846,
+      "completionTokens": 120,
+      "estimatedCostUsd": 0.000199,
+      "durationMs": 1457,
+      "createdAt": "2026-12-15T09:01:44.791Z"
+    },
+    {
+      "id": "usg_b242f8c4-0b3",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage3_qa",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 442,
+      "completionTokens": 97,
+      "estimatedCostUsd": 0.000124,
+      "durationMs": 1061,
+      "createdAt": "2026-12-15T09:01:45.852Z"
+    },
+    {
+      "id": "usg_4bb9f3a9-c14",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage3_repair",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 827,
+      "completionTokens": 119,
+      "estimatedCostUsd": 0.000195,
+      "durationMs": 8741,
+      "createdAt": "2026-12-15T09:01:53.037Z"
+    },
+    {
+      "id": "usg_cc664535-d5c",
+      "leadId": "lead_20e8b2a9-e15",
+      "stage": "stage3_qa",
+      "model": "gemini-3.5-flash-lite",
+      "promptVersion": "v1.0",
+      "promptTokens": 441,
+      "completionTokens": 51,
+      "estimatedCostUsd": 0.000097,
+      "durationMs": 1548,
+      "createdAt": "2026-12-15T09:01:54.586Z"
     }
   ]
 }

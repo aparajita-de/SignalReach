@@ -4,8 +4,10 @@ import type {
   CrawlPageSummary,
   DossierRunResult,
   DraftsRunResult,
+  EmailLengthMode,
   EmailTone,
   LatencyMetricsSummary,
+  LeadHistorySummary,
   PersistedLeadResponse,
   PipelineJobStatus,
   QaMetricsSummary,
@@ -620,4 +622,116 @@ export async function fetchLeadRecordApi(leadId: string): Promise<PersistedLeadR
   }
 
   return (await response.json()) as PersistedLeadResponse;
+}
+
+export async function fetchRecentLeadsApi(
+  signal?: AbortSignal
+): Promise<{ leads: LeadHistorySummary[]; total: number }> {
+  const response = await fetch('/api/leads', {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch recent leads (${response.status})`);
+  }
+
+  return (await response.json()) as { leads: LeadHistorySummary[]; total: number };
+}
+
+export async function regenerateLeadDraftsApi(
+  leadId: string,
+  input: {
+    tone: EmailTone;
+    focusSignal?: string | null;
+    lengthMode?: EmailLengthMode;
+    senderValueProp?: string;
+    senderCta?: string;
+  },
+  idempotencyKey?: string
+): Promise<DraftsApiResult> {
+  const requestId = createRequestId();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Request-ID': requestId,
+  };
+
+  if (idempotencyKey) {
+    headers['Idempotency-Key'] = idempotencyKey;
+  }
+
+  try {
+    const response = await fetch(`/api/leads/${encodeURIComponent(leadId)}/regenerate`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        tone: input.tone,
+        focusSignal: input.focusSignal ?? null,
+        lengthMode: input.lengthMode ?? 'standard',
+        ...(input.senderValueProp ? { senderValueProp: input.senderValueProp } : {}),
+        ...(input.senderCta ? { senderCta: input.senderCta } : {}),
+      }),
+    });
+
+    const correlationId = response.headers.get('X-Request-ID') || requestId;
+
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = (await response.json()) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+
+    if (
+      response.ok &&
+      typeof payload.leadId === 'string' &&
+      Array.isArray(payload.drafts)
+    ) {
+      return {
+        ok: true,
+        data: {
+          leadId: payload.leadId,
+          drafts: payload.drafts as Stage2EmailDraft[],
+          tokenUsage: payload.tokenUsage as Stage2TokenUsage,
+          qaSummary:
+            payload.qaSummary && typeof payload.qaSummary === 'object'
+              ? (payload.qaSummary as DraftsRunResult['qaSummary'])
+              : undefined,
+          durationMs: typeof payload.durationMs === 'number' ? payload.durationMs : 0,
+          regeneratedFromCache: payload.regeneratedFromCache === true,
+          correlationId,
+        },
+      };
+    }
+
+    return {
+      ok: false,
+      failure: {
+        valid: false,
+        error:
+          typeof payload.error === 'string'
+            ? payload.error
+            : typeof payload.message === 'string'
+            ? payload.message
+            : `Zero-scrape regeneration failed (HTTP ${response.status}).`,
+        code: typeof payload.code === 'string' ? payload.code : undefined,
+        correlationId:
+          typeof payload.correlationId === 'string' ? payload.correlationId : correlationId,
+        retryAfterSec:
+          typeof payload.retryAfterSec === 'number' ? payload.retryAfterSec : undefined,
+      },
+    };
+  } catch {
+    return {
+      ok: false,
+      failure: {
+        valid: false,
+        error: 'Unable to reach the regeneration API. Verify the server is running.',
+        code: 'API_UNREACHABLE',
+        correlationId: requestId,
+      },
+    };
+  }
 }

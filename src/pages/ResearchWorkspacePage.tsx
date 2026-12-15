@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { History } from 'lucide-react';
 import { EmailDraftsPanel } from '../components/EmailDraftsPanel';
 import { PipelineStepper } from '../components/PipelineStepper';
 import { ProspectForm } from '../components/ProspectForm';
+import { RecentLeadsDrawer } from '../components/RecentLeadsDrawer';
 import { ResearchDossierPanel } from '../components/ResearchDossierPanel';
 import { useSenderProfiles } from '../context/SenderProfilesContext';
 import { useToast } from '../context/ToastContext';
 import {
   enqueueResearchPipelineApi,
   fetchLeadRecordApi,
-  generateEmailDraftsApi,
+  fetchRecentLeadsApi,
+  regenerateLeadDraftsApi,
   type DomainValidationFailure,
 } from '../services/apiClient';
 import type {
   DossierRunResult,
   DraftsRunResult,
+  EmailLengthMode,
   EmailTone,
   JobStreamEvent,
+  LeadHistorySummary,
   LeadInput,
   PipelineJobStatus,
   PipelineStepName,
@@ -38,6 +43,8 @@ interface ActiveJobTracker {
   errorMessage: string | null;
 }
 
+const VALID_UI_TONES: readonly EmailTone[] = ['Direct', 'Consultative', 'Casual'];
+
 export function ResearchWorkspacePage({
   onRefreshMetrics,
 }: ResearchWorkspacePageProps) {
@@ -47,14 +54,31 @@ export function ResearchWorkspacePage({
 
   const [isPipelineRunning, setIsPipelineRunning] = useState(false);
   const [isRegeneratingDrafts, setIsRegeneratingDrafts] = useState(false);
+  const [lastRegenDurationMs, setLastRegenDurationMs] = useState<number | null>(null);
   const [securityAlert, setSecurityAlert] = useState<DomainValidationFailure | null>(null);
   const [draftError, setDraftError] = useState<DomainValidationFailure | null>(null);
   const [dossierResult, setDossierResult] = useState<DossierRunResult | null>(null);
   const [draftsResult, setDraftsResult] = useState<DraftsRunResult | null>(null);
   const [lastLead, setLastLead] = useState<LeadInput | null>(null);
+  const [externalLead, setExternalLead] = useState<{ lead: LeadInput; nonce: number } | null>(null);
   const [tone, setTone] = useState<EmailTone>('Direct');
+  const [lengthMode, setLengthMode] = useState<EmailLengthMode>('standard');
   const [focusSignal, setFocusSignal] = useState<string | null>(null);
   const [activeJob, setActiveJob] = useState<ActiveJobTracker | null>(null);
+
+  // Citation <-> Signal Cross-Highlighting State
+  const [hoveredSourceUrl, setHoveredSourceUrl] = useState<string | null>(null);
+  const [pinnedSourceUrl, setPinnedSourceUrl] = useState<string | null>(null);
+  const [scrollTargetUrl, setScrollTargetUrl] = useState<{ url: string; nonce: number } | null>(
+    null
+  );
+  const pinTimeoutRef = useRef<number | null>(null);
+
+  // Recent Leads History Drawer State
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [recentLeads, setRecentLeads] = useState<LeadHistorySummary[]>([]);
+  const [isLoadingRecentLeads, setIsLoadingRecentLeads] = useState(false);
+  const [loadingLeadId, setLoadingLeadId] = useState<string | null>(null);
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -70,21 +94,52 @@ export function ResearchWorkspacePage({
     }
   }, []);
 
+  const refreshRecentLeads = useCallback(async () => {
+    setIsLoadingRecentLeads(true);
+    try {
+      const res = await fetchRecentLeadsApi();
+      setRecentLeads(res.leads);
+    } catch {
+      // Silently preserve existing list on transient poll error
+    } finally {
+      setIsLoadingRecentLeads(false);
+    }
+  }, []);
+
   useEffect(() => {
+    void refreshRecentLeads();
     return () => {
       closeActiveStream();
+      if (pinTimeoutRef.current !== null) {
+        window.clearTimeout(pinTimeoutRef.current);
+      }
     };
-  }, [closeActiveStream]);
+  }, [closeActiveStream, refreshRecentLeads]);
+
+  const handleClickSourceUrl = useCallback((url: string) => {
+    setPinnedSourceUrl(url);
+    setScrollTargetUrl({ url, nonce: Date.now() });
+    if (pinTimeoutRef.current !== null) {
+      window.clearTimeout(pinTimeoutRef.current);
+    }
+    pinTimeoutRef.current = window.setTimeout(() => {
+      setPinnedSourceUrl(null);
+      pinTimeoutRef.current = null;
+    }, 3500);
+  }, []);
 
   const executeAsyncResearchPipeline = useCallback(
     async (lead: LeadInput, forceRefresh: boolean): Promise<string | null> => {
       closeActiveStream();
       setIsPipelineRunning(true);
+      setLastRegenDurationMs(null);
       setSecurityAlert(null);
       setDraftError(null);
       setDossierResult(null);
       setDraftsResult(null);
       setFocusSignal(null);
+      setHoveredSourceUrl(null);
+      setPinnedSourceUrl(null);
 
       const normalizedKeyPart = lead.companyDomain
         .trim()
@@ -208,6 +263,7 @@ export function ResearchWorkspacePage({
               setDossierResult(nextDossier);
               setDraftsResult(nextDrafts);
               void onRefreshMetrics();
+              void refreshRecentLeads();
 
               const totalCount = persisted.drafts.length;
               const passedCount =
@@ -256,7 +312,6 @@ export function ResearchWorkspacePage({
       };
 
       source.onerror = () => {
-        // Only treat as fatal if job hasn't already transitioned to ready/failed
         setActiveJob((prev) => {
           if (!prev || prev.status === 'ready' || prev.status === 'failed') {
             return prev;
@@ -274,62 +329,160 @@ export function ResearchWorkspacePage({
 
       return domain;
     },
-    [closeActiveStream, onRefreshMetrics, showToast, tone]
+    [closeActiveStream, onRefreshMetrics, refreshRecentLeads, showToast, tone]
   );
 
-  // Fast Stage 2+3 regeneration on an existing leadId (zero re-scraping)
-  const executeStage2Regeneration = async (
+  // Zero-Scrape Regeneration via POST /api/leads/:leadId/regenerate (0 scrapes, 0 Stage 1)
+  const executeZeroScrapeRegeneration = async (
     leadId: string,
-    lead: LeadInput,
     selectedTone: EmailTone,
-    selectedFocusSignal: string | null
+    selectedFocusSignal: string | null,
+    selectedLengthMode: EmailLengthMode
   ): Promise<void> => {
     setIsRegeneratingDrafts(true);
     setDraftError(null);
 
     try {
-      const idempotencyKey = `drafts:${leadId}:${selectedTone}:${Date.now()}`;
-      const draftRes = await generateEmailDraftsApi(
+      const idempotencyKey = `regen:${leadId}:${selectedTone}:${selectedLengthMode}:${Date.now()}`;
+      const regenRes = await regenerateLeadDraftsApi(
+        leadId,
         {
-          leadId,
-          senderValueProp: lead.valueProposition,
-          senderCta: lead.preferredCta,
           tone: selectedTone,
-          focusSignal: selectedFocusSignal ?? undefined,
+          focusSignal: selectedFocusSignal,
+          lengthMode: selectedLengthMode,
+          ...(lastLead?.valueProposition ? { senderValueProp: lastLead.valueProposition } : {}),
+          ...(lastLead?.preferredCta ? { senderCta: lastLead.preferredCta } : {}),
         },
         idempotencyKey
       );
 
-      if (!draftRes.ok) {
-        setDraftError(draftRes.failure);
+      if (!regenRes.ok) {
+        setDraftError(regenRes.failure);
         showToast({
-          title: 'Stage 2 drafting failed',
-          description: draftRes.failure.error,
+          title: 'Zero-scrape regeneration failed',
+          description: regenRes.failure.error,
           variant: 'warning',
         });
         return;
       }
 
-      setDraftsResult(draftRes.data);
+      setDraftsResult(regenRes.data);
+      setLastRegenDurationMs(regenRes.data.durationMs);
       void onRefreshMetrics();
+      void refreshRecentLeads();
 
-      const totalCount = draftRes.data.drafts.length;
+      const totalCount = regenRes.data.drafts.length;
       const passedCount =
-        draftRes.data.qaSummary?.passedCount ??
-        draftRes.data.drafts.filter((d) => d.qualityPassed).length;
+        regenRes.data.qaSummary?.passedCount ??
+        regenRes.data.drafts.filter((d) => d.qualityPassed).length;
       const repairedCount =
-        draftRes.data.qaSummary?.repairedCount ??
-        draftRes.data.drafts.filter((d) => d.wasRepaired).length;
+        regenRes.data.qaSummary?.repairedCount ??
+        regenRes.data.drafts.filter((d) => d.wasRepaired).length;
 
       showToast({
-        title: `Regenerated ${totalCount} QA-verified variants`,
+        title: `Zero-scrape regen complete (${(regenRes.data.durationMs / 1000).toFixed(1)}s)`,
         description: `QA Passed ${passedCount}/${totalCount}${
           repairedCount > 0 ? ` · ${repairedCount} auto-repaired` : ''
-        } (${selectedTone} tone).`,
+        } · ${selectedTone} · ${selectedLengthMode === 'short' ? '<75w' : '<105w'}.`,
         variant: passedCount === totalCount ? 'success' : 'info',
       });
     } finally {
       setIsRegeneratingDrafts(false);
+    }
+  };
+
+  // Load any previously researched lead instantly via GET /api/leads/:leadId
+  const handleSelectHistoryLead = async (leadId: string) => {
+    if (isPipelineRunning || isRegeneratingDrafts || loadingLeadId) return;
+    setLoadingLeadId(leadId);
+    setSecurityAlert(null);
+    setDraftError(null);
+
+    try {
+      const persisted = await fetchLeadRecordApi(leadId);
+      closeActiveStream();
+      setActiveJob(null);
+      setLastRegenDurationMs(null);
+      setHoveredSourceUrl(null);
+      setPinnedSourceUrl(null);
+
+      const loadedLeadInput: LeadInput = {
+        fullName: persisted.fullName,
+        roleTitle: persisted.role,
+        companyName: persisted.companyName,
+        companyDomain: persisted.domain,
+        valueProposition:
+          persisted.senderValueProp ||
+          defaultProfile?.valueProposition ||
+          'We help high-velocity engineering teams ship faster with automated verification.',
+        preferredCta:
+          persisted.senderCta ||
+          defaultProfile?.defaultCta ||
+          'Open to a 10-minute walkthrough next week?',
+      };
+
+      setLastLead(loadedLeadInput);
+      setExternalLead({ lead: loadedLeadInput, nonce: Date.now() });
+
+      const nextDossier: DossierRunResult = {
+        leadId: persisted.leadId,
+        domain: persisted.domain,
+        cacheHit: persisted.cacheHit,
+        cachedAt: persisted.cachedAt,
+        crawlDurationMs: persisted.crawlDurationMs,
+        llmDurationMs: persisted.llmDurationMs,
+        tokenUsage: persisted.tokenUsage,
+        dossier: persisted.dossier,
+        sourceUrls: persisted.sourceUrls,
+        pageSummaries: persisted.pageSummaries,
+      };
+
+      const nextDrafts: DraftsRunResult | null =
+        persisted.drafts.length > 0
+          ? {
+              leadId: persisted.leadId,
+              drafts: persisted.drafts,
+              tokenUsage: persisted.draftTokenUsage ?? {
+                model: persisted.tokenUsage.model,
+                promptVersion: 'v1.0',
+                promptTokens: 0,
+                completionTokens: 0,
+                totalTokens: 0,
+                estimatedCostUsd: 0,
+                ledgerEntryId: '',
+              },
+              qaSummary: persisted.qaSummary,
+              durationMs: persisted.draftDurationMs || persisted.latencyMs,
+            }
+          : null;
+
+      // Restore active tone, lengthMode, and anchor signal from the saved drafts
+      const firstDraft = persisted.drafts[0];
+      if (firstDraft?.tone && VALID_UI_TONES.includes(firstDraft.tone)) {
+        setTone(firstDraft.tone);
+      } else {
+        setTone('Direct');
+      }
+      setLengthMode(firstDraft?.lengthMode === 'short' ? 'short' : 'standard');
+      setFocusSignal(firstDraft?.focusSignal ?? null);
+
+      setDossierResult(nextDossier);
+      setDraftsResult(nextDrafts);
+      setIsHistoryOpen(false);
+
+      showToast({
+        title: `Loaded ${persisted.fullName} @ ${persisted.companyName}`,
+        description: `${persisted.dossier.signals.length} cached signals · ${persisted.drafts.length} saved drafts (0 scrapes).`,
+        variant: 'success',
+      });
+    } catch (err) {
+      showToast({
+        title: 'Unable to load lead history',
+        description: err instanceof Error ? err.message : 'Please try again.',
+        variant: 'warning',
+      });
+    } finally {
+      setLoadingLeadId(null);
     }
   };
 
@@ -349,26 +502,31 @@ export function ResearchWorkspacePage({
 
   const handleRegenerateDrafts = (
     nextTone: EmailTone = tone,
-    nextFocusSignal: string | null = focusSignal
+    nextFocusSignal: string | null = focusSignal,
+    nextLengthMode: EmailLengthMode = lengthMode
   ) => {
-    if (!dossierResult || !lastLead || isPipelineRunning || isRegeneratingDrafts) return;
-    void executeStage2Regeneration(dossierResult.leadId, lastLead, nextTone, nextFocusSignal);
+    if (!dossierResult || isPipelineRunning || isRegeneratingDrafts) return;
+    void executeZeroScrapeRegeneration(
+      dossierResult.leadId,
+      nextTone,
+      nextFocusSignal,
+      nextLengthMode
+    );
   };
 
   const handleFocusSignal = (signalTitle: string) => {
-    if (!dossierResult || !lastLead || isPipelineRunning || isRegeneratingDrafts) return;
+    if (!dossierResult || isPipelineRunning || isRegeneratingDrafts) return;
     setFocusSignal(signalTitle);
-    void executeStage2Regeneration(dossierResult.leadId, lastLead, tone, signalTitle);
+    void executeZeroScrapeRegeneration(dossierResult.leadId, tone, signalTitle, lengthMode);
   };
 
   const handleClearFocusSignal = () => {
     setFocusSignal(null);
-    if (dossierResult && lastLead && !isPipelineRunning && !isRegeneratingDrafts) {
-      void executeStage2Regeneration(dossierResult.leadId, lastLead, tone, null);
+    if (dossierResult && !isPipelineRunning && !isRegeneratingDrafts) {
+      void executeZeroScrapeRegeneration(dossierResult.leadId, tone, null, lengthMode);
     }
   };
 
-  const isAnyBusy = isPipelineRunning || isRegeneratingDrafts;
   const isDossierLoading =
     isPipelineRunning &&
     (!activeJob ||
@@ -376,6 +534,8 @@ export function ResearchWorkspacePage({
       activeJob.currentStep === 'cache' ||
       activeJob.currentStep === 'scrape' ||
       activeJob.currentStep === 'dossier');
+
+  const activeHighlightedSourceUrl = hoveredSourceUrl ?? pinnedSourceUrl;
 
   return (
     <div className="space-y-6">
@@ -389,6 +549,18 @@ export function ResearchWorkspacePage({
             first-touch emails.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setIsHistoryOpen(true);
+            void refreshRecentLeads();
+          }}
+          className="neo-btn-secondary inline-flex items-center gap-2 h-10 px-3.5 rounded-lg font-display text-xs font-bold uppercase tracking-wide whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+        >
+          <History className="w-4 h-4 text-[#2563EB] dark:text-[#FACC15]" aria-hidden="true" />
+          <span>Recent Leads ({recentLeads.length})</span>
+        </button>
       </div>
 
       {/* Top Card: Prospect & Value Proposition Form */}
@@ -398,10 +570,11 @@ export function ResearchWorkspacePage({
         selectedProfileId={selectedProfileId}
         onSelectProfile={selectProfile}
         profilesLoading={loading}
-        isValidatingDomain={isAnyBusy}
+        isValidatingDomain={isPipelineRunning}
         securityAlert={securityAlert}
         onDismissSecurityAlert={() => setSecurityAlert(null)}
         onRunPipeline={handleRunPipeline}
+        externalLead={externalLead}
       />
 
       {/* Live SSE Pipeline Stepper Bar */}
@@ -428,7 +601,9 @@ export function ResearchWorkspacePage({
             onForceRefresh={handleForceRefresh}
             activeFocusSignal={focusSignal}
             onFocusSignal={handleFocusSignal}
-            isDrafting={isAnyBusy}
+            isDrafting={isPipelineRunning || isRegeneratingDrafts}
+            highlightedSourceUrl={activeHighlightedSourceUrl}
+            scrollTargetUrl={scrollTargetUrl}
           />
         </div>
         <div className="lg:col-span-7">
@@ -436,16 +611,35 @@ export function ResearchWorkspacePage({
             dossierResult={dossierResult}
             draftsResult={draftsResult}
             isExtractingDossier={isDossierLoading}
-            isDrafting={isPipelineRunning || isRegeneratingDrafts}
+            isDrafting={isPipelineRunning}
+            isRegenerating={isRegeneratingDrafts}
+            lastRegenDurationMs={lastRegenDurationMs}
             draftError={draftError}
             tone={tone}
+            lengthMode={lengthMode}
             focusSignal={focusSignal}
+            highlightedSourceUrl={activeHighlightedSourceUrl}
             onChangeTone={setTone}
+            onChangeLengthMode={setLengthMode}
             onClearFocusSignal={handleClearFocusSignal}
             onRegenerateDrafts={handleRegenerateDrafts}
+            onHoverSourceUrl={setHoveredSourceUrl}
+            onClickSourceUrl={handleClickSourceUrl}
           />
         </div>
       </div>
+
+      {/* Recent Leads History Slide-Over Drawer */}
+      <RecentLeadsDrawer
+        isOpen={isHistoryOpen}
+        leads={recentLeads}
+        activeLeadId={dossierResult?.leadId ?? null}
+        isLoadingList={isLoadingRecentLeads}
+        loadingLeadId={loadingLeadId}
+        onClose={() => setIsHistoryOpen(false)}
+        onRefreshList={() => void refreshRecentLeads()}
+        onSelectLead={(id) => void handleSelectHistoryLead(id)}
+      />
     </div>
   );
 }

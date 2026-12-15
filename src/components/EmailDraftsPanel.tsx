@@ -15,12 +15,14 @@ import {
   Sparkles,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import type { DomainValidationFailure } from '../services/apiClient';
 import type {
   DossierRunResult,
   DraftsRunResult,
+  EmailLengthMode,
   EmailTone,
   EmailVariantType,
   Stage2EmailDraft,
@@ -31,12 +33,23 @@ interface EmailDraftsPanelProps {
   draftsResult: DraftsRunResult | null;
   isExtractingDossier: boolean;
   isDrafting: boolean;
+  isRegenerating: boolean;
+  lastRegenDurationMs: number | null;
   draftError: DomainValidationFailure | null;
   tone: EmailTone;
+  lengthMode: EmailLengthMode;
   focusSignal: string | null;
+  highlightedSourceUrl: string | null;
   onChangeTone: (tone: EmailTone) => void;
+  onChangeLengthMode: (mode: EmailLengthMode) => void;
   onClearFocusSignal: () => void;
-  onRegenerateDrafts: (nextTone?: EmailTone, nextFocusSignal?: string | null) => void;
+  onRegenerateDrafts: (
+    nextTone?: EmailTone,
+    nextFocusSignal?: string | null,
+    nextLengthMode?: EmailLengthMode
+  ) => void;
+  onHoverSourceUrl: (url: string | null) => void;
+  onClickSourceUrl: (url: string) => void;
 }
 
 interface VariantTabConfig {
@@ -63,7 +76,22 @@ const VARIANT_TABS: VariantTabConfig[] = [
   },
 ];
 
-const TONE_OPTIONS: EmailTone[] = ['Direct', 'Consultative', 'Executive', 'Warm'];
+const TONE_OPTIONS: EmailTone[] = ['Direct', 'Consultative', 'Casual'];
+
+const LENGTH_OPTIONS: Array<{ id: EmailLengthMode; label: string }> = [
+  { id: 'short', label: 'Short <75w' },
+  { id: 'standard', label: 'Standard <105w' },
+];
+
+function normalizeUrlForMatch(raw: string): string {
+  try {
+    const parsed = new URL(raw.trim());
+    const pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+    return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${pathname}${parsed.search}`;
+  } catch {
+    return raw.trim().replace(/\/+$/, '').toLowerCase();
+  }
+}
 
 function isSafeHttpUrl(raw: string): boolean {
   try {
@@ -112,12 +140,19 @@ export function EmailDraftsPanel({
   draftsResult,
   isExtractingDossier,
   isDrafting,
+  isRegenerating,
+  lastRegenDurationMs,
   draftError,
   tone,
+  lengthMode,
   focusSignal,
+  highlightedSourceUrl,
   onChangeTone,
+  onChangeLengthMode,
   onClearFocusSignal,
   onRegenerateDrafts,
+  onHoverSourceUrl,
+  onClickSourceUrl,
 }: EmailDraftsPanelProps) {
   const { showToast } = useToast();
   const [selectedVariantId, setSelectedVariantId] = useState<EmailVariantType>('trigger_based');
@@ -212,14 +247,30 @@ export function EmailDraftsPanel({
   };
 
   const handleToneSelect = (nextTone: EmailTone) => {
+    if (nextTone === tone) return;
     onChangeTone(nextTone);
-    if (dossierResult && !isDrafting && !isExtractingDossier) {
-      onRegenerateDrafts(nextTone, focusSignal);
+    if (dossierResult && !isDrafting && !isRegenerating && !isExtractingDossier) {
+      onRegenerateDrafts(nextTone, focusSignal, lengthMode);
+    }
+  };
+
+  const handleLengthSelect = (nextLength: EmailLengthMode) => {
+    if (nextLength === lengthMode) return;
+    onChangeLengthMode(nextLength);
+    if (dossierResult && !isDrafting && !isRegenerating && !isExtractingDossier) {
+      onRegenerateDrafts(tone, focusSignal, nextLength);
     }
   };
 
   const hasDrafts = Boolean(draftsResult && draftsResult.drafts.length > 0);
-  const showLoadingState = isDrafting || (isExtractingDossier && !hasDrafts);
+  // Only show full skeleton when running full pipeline with no drafts yet;
+  // zero-scrape regeneration shows a non-blocking overlay on top of existing drafts!
+  const showFullLoadingSkeleton = !hasDrafts && (isDrafting || isExtractingDossier || isRegenerating);
+  const showRegenOverlay = hasDrafts && (isRegenerating || isDrafting);
+  const normalizedHighlight = highlightedSourceUrl
+    ? normalizeUrlForMatch(highlightedSourceUrl)
+    : null;
+  const wordLimitTarget = lengthMode === 'short' ? 75 : 105;
 
   return (
     <section
@@ -264,71 +315,128 @@ export function EmailDraftsPanel({
           )}
         </div>
 
-        {/* Controls Row: Tone Selector + Regenerate + Cost & Word Count */}
+        {/* Controls Row: One-Click Tone Toggles + Length Toggle + Zero-Scrape Savings Badge */}
         {dossierResult && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="draft-tone-select" className="sr-only">
-                Email Tone
-              </label>
-              <select
-                id="draft-tone-select"
-                value={tone}
-                disabled={isDrafting || isExtractingDossier}
-                onChange={(e) => handleToneSelect(e.target.value as EmailTone)}
-                className="h-8 pl-2.5 pr-7 rounded-lg border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] text-[11px] font-bold uppercase tracking-wide text-black dark:text-white shadow-[2px_2px_0px_#000000] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-50"
-              >
-                {TONE_OPTIONS.map((t) => (
-                  <option key={t} value={t}>
-                    Tone: {t}
-                  </option>
-                ))}
-              </select>
+          <div className="space-y-2.5 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Tone Toggle Segmented Control */}
+                <div
+                  role="group"
+                  aria-label="Email tone"
+                  className="inline-flex items-center rounded-lg border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] p-0.5 shadow-[2px_2px_0px_#000000]"
+                >
+                  {TONE_OPTIONS.map((t) => {
+                    const active = tone === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        disabled={isDrafting || isRegenerating || isExtractingDossier}
+                        onClick={() => handleToneSelect(t)}
+                        aria-pressed={active}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-display font-bold uppercase tracking-wide transition-colors disabled:opacity-50 ${
+                          active
+                            ? 'bg-[#2563EB] text-white'
+                            : 'text-black dark:text-white hover:bg-neutral-100 dark:hover:bg-[#2A2A2A]'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              <button
-                type="button"
-                onClick={() => onRegenerateDrafts(tone, focusSignal)}
-                disabled={isDrafting || isExtractingDossier}
-                title="Re-run Stage 2 drafting & Stage 3 QA using the cached dossier (zero re-scraping)"
-                className="neo-btn-secondary inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wide disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`w-3 h-3 ${isDrafting ? 'animate-spin text-[#2563EB]' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>Regenerate</span>
-              </button>
+                {/* Length Mode Toggle */}
+                <div
+                  role="group"
+                  aria-label="Email length mode"
+                  className="inline-flex items-center rounded-lg border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] p-0.5 shadow-[2px_2px_0px_#000000]"
+                >
+                  {LENGTH_OPTIONS.map((opt) => {
+                    const active = lengthMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={isDrafting || isRegenerating || isExtractingDossier}
+                        onClick={() => handleLengthSelect(opt.id)}
+                        aria-pressed={active}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors disabled:opacity-50 ${
+                          active
+                            ? 'bg-[#FACC15] text-black'
+                            : 'text-black dark:text-white hover:bg-neutral-100 dark:hover:bg-[#2A2A2A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {focusSignal && (
-                <span className="inline-flex items-center gap-1.5 max-w-[230px] rounded-full border-2 border-black bg-[#FACC15] text-black px-2.5 py-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => onRegenerateDrafts(tone, focusSignal, lengthMode)}
+                  disabled={isDrafting || isRegenerating || isExtractingDossier}
+                  title="Re-run Stage 2 drafting & Stage 3 QA using the cached dossier (0 scrapes)"
+                  className="neo-btn-secondary inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wide disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${isRegenerating ? 'animate-spin text-[#2563EB]' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>Regen</span>
+                </button>
+              </div>
+
+              {/* Zero-Scrape Savings Badge + Cost + Word Count */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {lastRegenDurationMs !== null && (
+                  <span className="inline-flex items-center gap-1 rounded-full border-2 border-black bg-[#34D399] text-black px-2.5 py-0.5 text-[10px] font-mono font-bold tabular-nums shadow-[2px_2px_0px_#000000] whitespace-nowrap">
+                    <Zap className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>Zero-Scrape Regen • {(lastRegenDurationMs / 1000).toFixed(1)}s</span>
+                  </span>
+                )}
+
+                {draftsResult && (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-full border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] px-2.5 py-0.5 text-[10px] font-mono font-bold tabular-nums text-black dark:text-white">
+                      <Coins
+                        className="w-3 h-3 text-[#2563EB] dark:text-[#FACC15]"
+                        aria-hidden="true"
+                      />
+                      <span>Draft+QA: {formatCostUsd(totalDraftAndQaCost)}</span>
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] font-bold tabular-nums px-2.5 py-0.5 rounded-full border-2 border-black whitespace-nowrap ${
+                        isOverWordLimit
+                          ? 'bg-[#FCA5A5] text-black'
+                          : liveWordCount > wordLimitTarget
+                          ? 'bg-[#FACC15] text-black'
+                          : 'bg-[#34D399] text-black'
+                      }`}
+                    >
+                      {liveWordCount} words
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {focusSignal && (
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 max-w-full rounded-full border-2 border-black bg-[#FACC15] text-black px-3 py-0.5 text-[11px] font-bold shadow-[2px_2px_0px_#000000]">
                   <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">Anchor: {focusSignal}</span>
+                  <span className="truncate">Anchored Signal: {focusSignal}</span>
                   <button
                     type="button"
                     onClick={onClearFocusSignal}
+                    disabled={isRegenerating || isDrafting}
                     aria-label="Clear focused signal"
-                    className="hover:bg-black/10 rounded-full p-0.5 shrink-0"
+                    className="hover:bg-black/15 rounded-full p-0.5 shrink-0 disabled:opacity-40"
                   >
-                    <X className="w-2.5 h-2.5" />
+                    <X className="w-3 h-3" />
                   </button>
-                </span>
-              )}
-            </div>
-
-            {draftsResult && (
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border-2 border-black dark:border-white bg-white dark:bg-[#1C1C1C] px-2.5 py-0.5 text-[10px] font-mono font-bold tabular-nums text-black dark:text-white">
-                  <Coins className="w-3 h-3 text-[#2563EB] dark:text-[#FACC15]" aria-hidden="true" />
-                  <span>Draft+QA: {formatCostUsd(totalDraftAndQaCost)}</span>
-                </span>
-                <span
-                  className={`font-mono text-[11px] font-bold tabular-nums px-2.5 py-0.5 rounded-full border-2 border-black whitespace-nowrap ${
-                    isOverWordLimit
-                      ? 'bg-[#FCA5A5] text-black'
-                      : 'bg-[#34D399] text-black'
-                  }`}
-                >
-                  {liveWordCount} words
                 </span>
               </div>
             )}
@@ -376,7 +484,35 @@ export function EmailDraftsPanel({
       </div>
 
       {/* Main Panel Body */}
-      <div className="p-5 sm:p-6 flex-1 flex flex-col gap-4">
+      <div className="relative p-5 sm:p-6 flex-1 flex flex-col gap-4">
+        {/* Non-blocking Zero-Scrape Regeneration Overlay (Right Panel Only) */}
+        {showRegenOverlay && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute inset-0 z-20 bg-[#FAF9F5]/85 dark:bg-[#0B0B0B]/85 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center"
+          >
+            <div className="max-w-sm w-full rounded-xl border-2 border-black dark:border-white bg-white dark:bg-[#161616] shadow-[4px_4px_0px_#000000] dark:shadow-[4px_4px_0px_#FACC15] p-5 space-y-3">
+              <div className="w-10 h-10 mx-auto rounded-xl border-2 border-black bg-[#2563EB] text-[#FACC15] flex items-center justify-center shadow-[2px_2px_0px_#000000]">
+                <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="font-display text-xs sm:text-sm font-bold uppercase tracking-wide text-black dark:text-white">
+                  Regenerating from cached dossier (0 scrapes)...
+                </p>
+                <p className="mt-1 text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                  Running Stage 2 drafting &amp; Stage 3 QA with{' '}
+                  <strong className="text-black dark:text-white">{tone}</strong> tone ·{' '}
+                  <strong className="text-black dark:text-white">
+                    {lengthMode === 'short' ? 'Short <75w' : 'Standard <105w'}
+                  </strong>
+                  {focusSignal ? ' · Anchored Signal' : ''}.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Error State */}
         {draftError && (
           <div
@@ -400,8 +536,8 @@ export function EmailDraftsPanel({
             {dossierResult && (
               <button
                 type="button"
-                onClick={() => onRegenerateDrafts(tone, focusSignal)}
-                disabled={isDrafting}
+                onClick={() => onRegenerateDrafts(tone, focusSignal, lengthMode)}
+                disabled={isDrafting || isRegenerating}
                 className="neo-btn-secondary px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase shrink-0"
               >
                 Retry
@@ -410,8 +546,8 @@ export function EmailDraftsPanel({
           </div>
         )}
 
-        {/* Loading State */}
-        {showLoadingState ? (
+        {/* Loading State (Initial Pipeline Run Only) */}
+        {showFullLoadingSkeleton ? (
           <div className="flex-1 flex flex-col gap-4">
             <div className="rounded-xl border-2 border-black dark:border-white bg-[#2563EB] text-white px-4 py-3.5 shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -618,16 +754,23 @@ export function EmailDraftsPanel({
               />
             </div>
 
-            {/* Clickable Cited Sources Pills */}
+            {/* Interactive Cross-Highlighting Cited Sources Pills */}
             <div className="space-y-2 pt-1">
-              <div className="flex items-center gap-1.5">
-                <Link2
-                  className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#FACC15]"
-                  aria-hidden="true"
-                />
-                <span className="font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white">
-                  Cited Sources ({safeCitedUrls.length})
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Link2
+                    className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#FACC15]"
+                    aria-hidden="true"
+                  />
+                  <span className="font-display text-[11px] font-bold uppercase tracking-[0.08em] text-black dark:text-white">
+                    Cited Sources ({safeCitedUrls.length})
+                  </span>
+                </div>
+                {safeCitedUrls.length > 0 && (
+                  <span className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
+                    Hover or click pill to highlight matching signal on left
+                  </span>
+                )}
               </div>
 
               {safeCitedUrls.length === 0 ? (
@@ -636,18 +779,42 @@ export function EmailDraftsPanel({
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {safeCitedUrls.map((url) => (
-                    <a
-                      key={url}
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full border-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#111111] hover:bg-[#FACC15] hover:text-black dark:hover:bg-[#FACC15] dark:hover:text-black px-3 py-1 text-[11px] font-mono font-bold text-black dark:text-white transition-colors"
-                    >
-                      <span>{formatSourceLabel(url)}</span>
-                      <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    </a>
-                  ))}
+                  {safeCitedUrls.map((url) => {
+                    const isHighlighted =
+                      normalizedHighlight !== null &&
+                      normalizeUrlForMatch(url) === normalizedHighlight;
+                    return (
+                      <div
+                        key={url}
+                        onMouseEnter={() => onHoverSourceUrl(url)}
+                        onMouseLeave={() => onHoverSourceUrl(null)}
+                        className={`inline-flex items-center rounded-full border-2 overflow-hidden transition-all ${
+                          isHighlighted
+                            ? 'border-[#2563EB] dark:border-[#FACC15] bg-[#2563EB] text-white dark:bg-[#FACC15] dark:text-black shadow-[2px_2px_0px_#000000]'
+                            : 'border-black dark:border-white bg-[#FAF9F5] dark:bg-[#111111] text-black dark:text-white hover:bg-[#FACC15] hover:text-black dark:hover:bg-[#FACC15] dark:hover:text-black'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onClickSourceUrl(url)}
+                          title="Click to highlight & scroll to matching signal in Dossier"
+                          className="pl-3 pr-2 py-1 text-[11px] font-mono font-bold cursor-pointer focus-visible:outline-none"
+                        >
+                          {formatSourceLabel(url)}
+                        </button>
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${formatSourceLabel(url)} in new tab`}
+                          title="Open verified source URL in new tab"
+                          className="pr-2.5 pl-1.5 py-1 border-l border-current/25 hover:bg-black/10 transition-colors"
+                        >
+                          <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -667,7 +834,7 @@ export function EmailDraftsPanel({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={!hasDrafts || isDrafting}
+            disabled={!hasDrafts || isDrafting || isRegenerating}
             onClick={() => void handleCopyDraft()}
             className="neo-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-display text-xs font-bold uppercase tracking-wide whitespace-nowrap disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
           >
@@ -687,7 +854,7 @@ export function EmailDraftsPanel({
             )}
           </button>
 
-          {hasDrafts && !isDrafting ? (
+          {hasDrafts && !isDrafting && !isRegenerating ? (
             <a
               href={buildGmailComposeUrl(currentSubject, currentBody)}
               target="_blank"

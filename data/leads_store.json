@@ -447,65 +447,71 @@
       "senderValueProp": "We cut CI/CD flakiness by 60% for fast-moving product engineering teams.",
       "senderCta": "Open to a 12-minute walkthrough next Tuesday?",
       "createdAt": "2026-12-15T08:54:03.140Z",
-      "updatedAt": "2026-12-15T08:54:08.760Z",
+      "updatedAt": "2026-12-15T09:01:54.586Z",
       "drafts": [
         {
-          "id": "drf_ea4c9f7b-862",
+          "id": "drf_df0f7c7a-5b8",
           "variantType": "trigger_based",
-          "subjectLine": "scaling linear past 100m arr",
-          "body": "Karri, seeing that Linear has passed $100 million in ARR while scaling engineering teams globally means maintaining velocity is more critical than ever. We help fast-moving product engineering teams cut CI/CD flakiness by 60 percent, removing friction from the pipeline as you grow. Open to a 12-minute walkthrough next Tuesday?",
+          "subjectLine": "passing 100m arr",
+          "body": "Hi Karri, seeing Linear pass $100 million in ARR is incredible growth. As you scale engineering output past this milestone, pipeline velocity often slows down due to CI/CD friction. We cut CI/CD flakiness by 60% for fast-moving product engineering teams so your developers stay focused on shipping product rather than fixing tests. Open to a 12-minute walkthrough next Tuesday?",
           "citedUrls": [
             "https://linear.app/now"
           ],
-          "wordCount": 50,
-          "tone": "Direct",
+          "wordCount": 59,
+          "tone": "Casual",
+          "lengthMode": "short",
           "promptVersion": "v1.0",
-          "createdAt": "2026-12-15T08:54:04.997Z",
-          "qualityScore": 82,
-          "initialQualityScore": 82,
+          "focusSignal": "Passing $100 Million in ARR",
+          "createdAt": "2026-12-15T09:01:41.897Z",
+          "qualityScore": 90,
+          "initialQualityScore": 90,
           "qualityPassed": true,
-          "qualityNotes": "The email is concise, peer-to-peer, and directly ties a company milestone to a relevant engineering value proposition.",
+          "qualityNotes": "The email successfully leverages a real company milestone to tie into a relevant technical pain point with a concise, peer-to-peer tone.",
           "qualityIssues": [],
           "wasRepaired": false
         },
         {
-          "id": "drf_4b2a334d-900",
+          "id": "drf_dcda9884-eaa",
           "variantType": "problem_focused",
-          "subjectLine": "engineering velocity at linear",
-          "body": "Karri, as Linear surpasses $100 million in ARR and scales engineering hubs globally, pipeline bottlenecks and flaky CI/CD runs can impact release velocity. We cut CI/CD flakiness by 60% for product engineering teams, keeping your builds reliable as you ship new features like Linear Documents. Open to a 12-minute walkthrough next Tuesday?",
+          "subjectLine": "scaling beyond 100m arr",
+          "body": "Hi Karri, surpassing 100 million in ARR drives massive deployment demands across product engineering. When test suites slow down, release cycles drag. We cut CI/CD flakiness by 60% for fast-moving teams, removing pipeline friction so your developers ship without waiting on blocked builds. Open to a 12-minute walkthrough next Tuesday?",
           "citedUrls": [
             "https://linear.app/now"
           ],
-          "wordCount": 52,
-          "tone": "Direct",
+          "wordCount": 50,
+          "tone": "Casual",
+          "lengthMode": "short",
           "promptVersion": "v1.0",
-          "createdAt": "2026-12-15T08:54:04.997Z",
-          "qualityScore": 50,
-          "initialQualityScore": 68,
+          "focusSignal": "Passing $100 Million in ARR",
+          "createdAt": "2026-12-15T09:01:41.897Z",
+          "qualityScore": 65,
+          "initialQualityScore": 65,
           "qualityPassed": false,
-          "qualityNotes": "The email relies on an unverified and potentially fabricated financial claim about ARR that is not supported by the cited URL.",
+          "qualityNotes": "The email makes an ungrounded assumption about reaching 100 million ARR which lacks specific citation support.",
           "qualityIssues": [
-            "Fabricated or unverified ARR claim not found in the cited URL",
-            "Flattery and company data do not map cleanly to the provided source"
+            "Unsubstantiated claim about 100M ARR not grounded in the provided URL.",
+            "Hook relies on financial metrics rather than concrete product signals from the cited link."
           ],
           "wasRepaired": true
         },
         {
-          "id": "drf_7f7d2f80-bc2",
+          "id": "drf_c2fa452e-f5f",
           "variantType": "ultra_short",
-          "subjectLine": "cutting pipeline flakiness at linear",
-          "body": "Karri, with Linear now surpassing $100 million in ARR, keeping engineering pipelines clean during rapid global growth is critical. We cut CI/CD flakiness by 60 percent for fast-moving product engineering teams. Open to a 12-minute walkthrough next Tuesday?",
+          "subjectLine": "scaling linear engineering workflows",
+          "body": "Hi Karri, saw Linear recently surpassed $100 million in ARR and continues scaling its engineering teams globally. As your product org grows, flaky test suites often eat up developer velocity. We cut CI/CD flakiness by 60% for fast-moving product engineering teams so releases stay fast and predictable. Open to a 12-minute walkthrough next Tuesday?",
           "citedUrls": [
             "https://linear.app/now"
           ],
-          "wordCount": 38,
-          "tone": "Direct",
+          "wordCount": 54,
+          "tone": "Casual",
+          "lengthMode": "short",
           "promptVersion": "v1.0",
-          "createdAt": "2026-12-15T08:54:04.997Z",
+          "focusSignal": "Passing $100 Million in ARR",
+          "createdAt": "2026-12-15T09:01:41.897Z",
           "qualityScore": 92,
           "initialQualityScore": 68,
           "qualityPassed": true,
-          "qualityNotes": "The email is exceptionally concise, well-grounded in the cited URL about recent company milestones, and features a low-friction CTA.",
+          "qualityNotes": "The email is concise, perfectly grounded in the cited signal, and features a low-friction CTA.",
           "qualityIssues": [],
           "wasRepaired": true
         }
@@ -513,18 +519,18 @@
       "draftTokenUsage": {
         "model": "gemini-3.5-flash-lite",
         "promptVersion": "v1.0",
-        "promptTokens": 1151,
-        "completionTokens": 395,
-        "totalTokens": 1546,
-        "estimatedCostUsd": 0.00041,
-        "ledgerEntryId": "usg_5638faea-9e3"
+        "promptTokens": 1217,
+        "completionTokens": 421,
+        "totalTokens": 1638,
+        "estimatedCostUsd": 0.000435,
+        "ledgerEntryId": "usg_5e87807b-4a2"
       },
-      "draftDurationMs": 5616,
+      "draftDurationMs": 14925,
       "qaSummary": {
         "passedCount": 2,
         "repairedCount": 2,
-        "qaCostUsd": 0.000914,
-        "qaDurationMs": 3761
+        "qaCostUsd": 0.00094,
+        "qaDurationMs": 12689
       },
       "latencyMs": 7644
     }

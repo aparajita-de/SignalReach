@@ -10,14 +10,19 @@ export const DEFAULT_STAGE2_MODEL =
 
 export type EmailVariantType = 'trigger_based' | 'problem_focused' | 'ultra_short';
 
-export type EmailTone = 'Direct' | 'Consultative' | 'Executive' | 'Warm';
+export type EmailTone = 'Direct' | 'Consultative' | 'Casual' | 'Executive' | 'Warm';
 
 export const ALLOWED_EMAIL_TONES: readonly EmailTone[] = [
   'Direct',
   'Consultative',
+  'Casual',
   'Executive',
   'Warm',
 ];
+
+export type EmailLengthMode = 'short' | 'standard';
+
+export const ALLOWED_LENGTH_MODES: readonly EmailLengthMode[] = ['short', 'standard'];
 
 const VARIANT_ORDER: readonly EmailVariantType[] = [
   'trigger_based',
@@ -35,6 +40,7 @@ export interface PersistedEmailDraft {
   citedUrls: string[];
   wordCount: number;
   tone: EmailTone;
+  lengthMode?: EmailLengthMode;
   promptVersion: string;
   focusSignal?: string;
   qualityScore?: number;
@@ -67,6 +73,8 @@ export interface DraftEmailVariantsParams {
   validSourceUrls: string[];
   tone?: EmailTone;
   focusSignal?: string;
+  lengthMode?: EmailLengthMode;
+  ledgerStage?: 'stage2_drafting' | 'stage2_regenerate';
 }
 
 export interface DraftEmailVariantsResult {
@@ -174,7 +182,11 @@ async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function buildDraftingUserPrompt(params: DraftEmailVariantsParams, tone: EmailTone): string {
+function buildDraftingUserPrompt(
+  params: DraftEmailVariantsParams,
+  tone: EmailTone,
+  lengthMode: EmailLengthMode
+): string {
   const urlList = params.validSourceUrls.map((u, idx) => `${idx + 1}. ${u}`).join('\n');
 
   const signalsBlock =
@@ -195,14 +207,20 @@ function buildDraftingUserPrompt(params: DraftEmailVariantsParams, tone: EmailTo
   const techBlock =
     params.dossier.techStack.length > 0 ? params.dossier.techStack.join(', ') : 'None explicitly detected';
 
+  const lengthGuidance =
+    lengthMode === 'short'
+      ? 'SHORT (<75 words STRICT MAXIMUM for EVERY variant; aim for 45-70 words per email, crisp and scannable).'
+      : 'STANDARD (<105 words max; aim for 70-95 words for trigger_based and problem_focused, and 55-75 words for ultra_short).';
+
   const lines = [
     `PROSPECT:`,
     `- Full Name: ${params.fullName}`,
     `- Role / Title: ${params.role}`,
     `- Company: ${params.companyName}`,
     ``,
-    `SENDER OFFERING & TONE:`,
+    `SENDER OFFERING, TONE & LENGTH:`,
     `- Desired Tone: ${tone}`,
+    `- Length Mode: ${lengthGuidance}`,
     `- Value Proposition: ${params.senderValueProp}`,
     `- Required Closing CTA: ${params.senderCta}`,
   ];
@@ -239,6 +257,7 @@ function sanitizeAndNormalizeDrafts(
   rawVariants: RawVariantOutput[],
   validSourceUrls: string[],
   tone: EmailTone,
+  lengthMode: EmailLengthMode,
   focusSignal?: string
 ): PersistedEmailDraft[] {
   const exactUrlSet = new Set(validSourceUrls.filter(isSafeHttpUrl));
@@ -291,6 +310,7 @@ function sanitizeAndNormalizeDrafts(
       citedUrls: verifiedCitedUrls,
       wordCount: countWords(body),
       tone,
+      lengthMode,
       promptVersion: DRAFT_PROMPT_VERSION,
       ...(focusSignal?.trim() ? { focusSignal: focusSignal.trim() } : {}),
       createdAt: nowIso,
@@ -315,8 +335,12 @@ export async function draftEmailVariants(
   const model = DEFAULT_STAGE2_MODEL;
   const tone: EmailTone =
     params.tone && ALLOWED_EMAIL_TONES.includes(params.tone) ? params.tone : 'Direct';
+  const lengthMode: EmailLengthMode =
+    params.lengthMode && ALLOWED_LENGTH_MODES.includes(params.lengthMode)
+      ? params.lengthMode
+      : 'standard';
 
-  const contents = buildDraftingUserPrompt(params, tone);
+  const contents = buildDraftingUserPrompt(params, tone, lengthMode);
   const startedAt = Date.now();
 
   let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
@@ -369,6 +393,7 @@ export async function draftEmailVariants(
     rawVariants,
     params.validSourceUrls,
     tone,
+    lengthMode,
     params.focusSignal
   );
 
@@ -383,7 +408,7 @@ export async function draftEmailVariants(
 
   const ledgerEntry = usageLedgerService.recordUsage({
     leadId: params.leadId,
-    stage: 'stage2_drafting',
+    stage: params.ledgerStage ?? 'stage2_drafting',
     model,
     promptVersion: DRAFT_PROMPT_VERSION,
     promptTokens,

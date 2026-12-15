@@ -21,6 +21,7 @@ interface ProspectFormProps {
   securityAlert: DomainValidationFailure | null;
   onDismissSecurityAlert: () => void;
   onRunPipeline: (lead: LeadInput) => Promise<string | null>;
+  externalLead?: { lead: LeadInput; nonce: number } | null;
 }
 
 type FormErrors = Partial<Record<keyof LeadInput, string>>;
@@ -56,9 +57,24 @@ export function ProspectForm({
   securityAlert,
   onDismissSecurityAlert,
   onRunPipeline,
+  externalLead = null,
 }: ProspectFormProps) {
   const [form, setForm] = useState<LeadInput>(INITIAL_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
+
+  useEffect(() => {
+    if (!externalLead) return;
+    setForm((prev) => ({
+      ...prev,
+      fullName: externalLead.lead.fullName,
+      roleTitle: externalLead.lead.roleTitle,
+      companyName: externalLead.lead.companyName,
+      companyDomain: externalLead.lead.companyDomain,
+      valueProposition: externalLead.lead.valueProposition || prev.valueProposition,
+      preferredCta: externalLead.lead.preferredCta || prev.preferredCta,
+    }));
+    setErrors({});
+  }, [externalLead]);
 
   // Sync form positioning fields whenever the active selectedProfileId changes (from Header or Form)
   const lastAppliedProfileKeyRef = useRef<string | null>(null);

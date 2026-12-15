@@ -429,6 +429,9 @@ async function repairDraftOnce(params: {
   const prompt = [
     `VARIANT TYPE: ${params.draft.variantType}`,
     `TONE: ${params.draft.tone}`,
+    ...(params.draft.lengthMode === 'short'
+      ? ['LENGTH CONSTRAINT: STRICT SHORT MODE (<75 words maximum).']
+      : []),
     `SENDER VALUE PROPOSITION: ${params.senderValueProp}`,
     `REQUIRED CTA: ${params.senderCta}`,
     ``,

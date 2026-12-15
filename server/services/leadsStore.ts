@@ -33,6 +33,20 @@ export interface StoredLeadRecord {
   updatedAt: string;
 }
 
+export interface LeadHistorySummary {
+  id: string;
+  fullName: string;
+  role: string;
+  companyName: string;
+  companyDomain: string;
+  status: 'ready' | 'dossier_only';
+  cacheHit: boolean;
+  latencyMs: number;
+  confidenceScore: number;
+  avgQualityScore: number | null;
+  createdAt: string;
+}
+
 interface PersistedLeadsFile {
   version: 1;
   leads: Record<string, StoredLeadRecord>;
@@ -160,6 +174,35 @@ export class LeadsStoreService {
     return Array.from(this.memoryStore.values()).sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
+  }
+
+  public listLeadSummaries(): LeadHistorySummary[] {
+    return this.listLeads().map((lead) => {
+      const drafts = Array.isArray(lead.drafts) ? lead.drafts : [];
+      const scoredDrafts = drafts.filter((d) => typeof d.qualityScore === 'number');
+      const avgQualityScore =
+        scoredDrafts.length > 0
+          ? Math.round(
+              scoredDrafts.reduce((sum, d) => sum + (d.qualityScore ?? 0), 0) / scoredDrafts.length
+            )
+          : null;
+
+      return {
+        id: lead.leadId,
+        fullName: lead.fullName,
+        role: lead.role,
+        companyName: lead.companyName,
+        companyDomain: lead.companyDomain,
+        status: drafts.length > 0 ? 'ready' : 'dossier_only',
+        cacheHit: lead.cacheHit,
+        latencyMs:
+          lead.latencyMs ??
+          lead.crawlDurationMs + lead.llmDurationMs + (lead.draftDurationMs ?? 0),
+        confidenceScore: lead.dossier.confidenceScore,
+        avgQualityScore,
+        createdAt: lead.createdAt,
+      };
+    });
   }
 
   public getQaMetrics(): {

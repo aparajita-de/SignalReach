@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUpRight,
+  Check,
   ChevronDown,
   ChevronRight,
   Coins,
   Cpu,
   Database,
   Globe,
+  Link2,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Target,
 } from 'lucide-react';
 import type { DossierRunResult, Stage1SignalType } from '../types/signalreach';
@@ -22,6 +24,8 @@ interface ResearchDossierPanelProps {
   activeFocusSignal?: string | null;
   onFocusSignal?: (signalTitle: string) => void;
   isDrafting?: boolean;
+  highlightedSourceUrl?: string | null;
+  scrollTargetUrl?: { url: string; nonce: number } | null;
 }
 
 const SIGNAL_TYPE_META: Record<
@@ -78,6 +82,16 @@ function formatCostUsd(costUsd: number): string {
   return `$${costUsd.toFixed(3)}`;
 }
 
+function normalizeUrlForMatch(raw: string): string {
+  try {
+    const parsed = new URL(raw.trim());
+    const pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+    return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${pathname}${parsed.search}`;
+  } catch {
+    return raw.trim().replace(/\/+$/, '').toLowerCase();
+  }
+}
+
 export function ResearchDossierPanel({
   dossierResult,
   isLoading,
@@ -85,8 +99,29 @@ export function ResearchDossierPanel({
   activeFocusSignal,
   onFocusSignal,
   isDrafting = false,
+  highlightedSourceUrl = null,
+  scrollTargetUrl = null,
 }: ResearchDossierPanelProps) {
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
+  const signalCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+
+  const normalizedHighlight = highlightedSourceUrl
+    ? normalizeUrlForMatch(highlightedSourceUrl)
+    : null;
+
+  useEffect(() => {
+    if (!scrollTargetUrl || !dossierResult) return;
+    const targetNorm = normalizeUrlForMatch(scrollTargetUrl.url);
+    const matchingIdx = dossierResult.dossier.signals.findIndex(
+      (sig) => normalizeUrlForMatch(sig.sourceUrl) === targetNorm
+    );
+    if (matchingIdx >= 0) {
+      const node = signalCardRefs.current.get(matchingIdx);
+      if (node) {
+        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }, [scrollTargetUrl, dossierResult]);
 
   if (isLoading && !dossierResult) {
     return (
@@ -238,16 +273,39 @@ export function ResearchDossierPanel({
                   SIGNAL_TYPE_META[signal.signalType] ?? SIGNAL_TYPE_META.positioning;
                 const safeHref = isSafeHttpUrl(signal.sourceUrl);
                 const letter = getLetterBadge(idx);
+                const isCitationHighlighted =
+                  normalizedHighlight !== null &&
+                  normalizeUrlForMatch(signal.sourceUrl) === normalizedHighlight;
+                const isAnchored = activeFocusSignal === signal.title;
 
                 return (
                   <div
                     key={`${signal.title}-${idx}`}
-                    className="rounded-xl border-2 border-black dark:border-white/90 bg-white dark:bg-[#141414] shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15] p-3.5 space-y-2.5"
+                    ref={(el) => {
+                      if (el) {
+                        signalCardRefs.current.set(idx, el);
+                      } else {
+                        signalCardRefs.current.delete(idx);
+                      }
+                    }}
+                    className={`rounded-xl border-2 p-3.5 space-y-2.5 transition-all duration-200 ${
+                      isCitationHighlighted
+                        ? 'border-[#2563EB] dark:border-[#FACC15] bg-[#EFF6FF] dark:bg-[#1E293B]/75 ring-4 ring-[#2563EB]/35 dark:ring-[#FACC15]/40 shadow-[4px_4px_0px_#2563EB] dark:shadow-[4px_4px_0px_#FACC15] -translate-y-0.5'
+                        : isAnchored
+                        ? 'border-black dark:border-[#FACC15] bg-[#FEFCE8] dark:bg-[#1F1C10] shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15]'
+                        : 'border-black dark:border-white/90 bg-white dark:bg-[#141414] shadow-[3px_3px_0px_#000000] dark:shadow-[3px_3px_0px_#FACC15]'
+                    }`}
                   >
                     <div className="flex items-start gap-2.5">
                       <span
                         aria-hidden="true"
-                        className="w-7 h-7 rounded-full border-2 border-black dark:border-white bg-[#FAF9F5] dark:bg-[#1C1C1C] font-display text-xs font-bold text-black dark:text-white flex items-center justify-center shrink-0 mt-0.5"
+                        className={`w-7 h-7 rounded-full border-2 border-black dark:border-white font-display text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                          isCitationHighlighted
+                            ? 'bg-[#2563EB] text-white border-black'
+                            : isAnchored
+                            ? 'bg-[#FACC15] text-black border-black'
+                            : 'bg-[#FAF9F5] dark:bg-[#1C1C1C] text-black dark:text-white'
+                        }`}
                       >
                         {letter}
                       </span>
@@ -257,11 +315,19 @@ export function ResearchDossierPanel({
                           <p className="font-display text-xs sm:text-sm font-bold text-black dark:text-white leading-snug">
                             {signal.title}
                           </p>
-                          <span
-                            className={`inline-flex items-center rounded-md border-2 px-2 py-0.5 text-[10px] font-bold tracking-wider whitespace-nowrap shrink-0 ${typeStyle.badgeClass}`}
-                          >
-                            {typeStyle.label}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isCitationHighlighted && (
+                              <span className="inline-flex items-center gap-1 rounded-md border-2 border-black bg-[#2563EB] text-white px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wide">
+                                <Link2 className="w-2.5 h-2.5" aria-hidden="true" />
+                                <span>Cited</span>
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex items-center rounded-md border-2 px-2 py-0.5 text-[10px] font-bold tracking-wider whitespace-nowrap shrink-0 ${typeStyle.badgeClass}`}
+                            >
+                              {typeStyle.label}
+                            </span>
+                          </div>
                         </div>
 
                         <p className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
@@ -288,18 +354,23 @@ export function ResearchDossierPanel({
                               type="button"
                               disabled={isDrafting || isLoading}
                               onClick={() => onFocusSignal(signal.title)}
-                              className={`inline-flex items-center gap-1 rounded-full border-2 border-black px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50 ${
-                                activeFocusSignal === signal.title
+                              className={`inline-flex items-center gap-1 rounded-lg border-2 border-black px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-wide shadow-[2px_2px_0px_#000000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all disabled:opacity-50 ${
+                                isAnchored
                                   ? 'bg-[#FACC15] text-black'
-                                  : 'bg-[#FAF9F5] dark:bg-[#1C1C1C] text-black dark:text-white dark:border-white/80 hover:bg-[#FACC15] hover:text-black'
+                                  : 'bg-[#FAF9F5] dark:bg-[#1C1C1C] text-black dark:text-white dark:border-white/85 hover:bg-[#FACC15] hover:text-black'
                               }`}
                             >
-                              <Sparkles className="w-3 h-3" aria-hidden="true" />
-                              <span>
-                                {activeFocusSignal === signal.title
-                                  ? 'Anchored'
-                                  : 'Draft with Signal'}
-                              </span>
+                              {isAnchored ? (
+                                <>
+                                  <Check className="w-3 h-3" aria-hidden="true" />
+                                  <span>Anchored</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span>Lead email with this</span>
+                                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                                </>
+                              )}
                             </button>
                           )}
                         </div>
