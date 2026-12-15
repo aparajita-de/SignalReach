@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Validation Blueprint synchronized with firebase-blueprint.json
+    function isValidSenderProfile(data, profileId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'profileName',
+          'companyName',
+          'targetPersona',
+          'valueProposition',
+          'caseStudyProof',
+          'defaultCta',
+          'isDefault',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'profileName',
+          'companyName',
+          'targetPersona',
+          'valueProposition',
+          'caseStudyProof',
+          'defaultCta',
+          'isDefault',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == profileId
+        && isValidId(data.id)
+        && data.userId is string
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.profileName is string
+        && data.profileName.size() >= 1
+        && data.profileName.size() <= 120
+        && data.companyName is string
+        && data.companyName.size() >= 1
+        && data.companyName.size() <= 120
+        && data.targetPersona is string
+        && data.targetPersona.size() >= 1
+        && data.targetPersona.size() <= 160
+        && data.valueProposition is string
+        && data.valueProposition.size() >= 10
+        && data.valueProposition.size() <= 1500
+        && data.caseStudyProof is string
+        && data.caseStudyProof.size() <= 800
+        && data.defaultCta is string
+        && data.defaultCta.size() >= 1
+        && data.defaultCta.size() <= 240
+        && data.isDefault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: /senderProfiles/{profileId}
+    match /senderProfiles/{profileId} {
+      allow get: if isSignedIn()
+        && isValidId(profileId)
+        && existing().userId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(profileId)
+        && isValidSenderProfile(incoming(), profileId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(profileId)
+        && isValidSenderProfile(incoming(), profileId)
+        && existing().userId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit full sender profile
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'profileName',
+            'companyName',
+            'targetPersona',
+            'valueProposition',
+            'caseStudyProof',
+            'defaultCta',
+            'isDefault',
+            'updatedAt'
+          ])
+          ||
+          // Action: Toggle default profile flag
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'isDefault',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(profileId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}
